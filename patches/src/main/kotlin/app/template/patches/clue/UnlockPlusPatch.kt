@@ -29,19 +29,15 @@ val clueUnlockPlusPatch = bytecodePatch(
 
     execute {
         // Gate 1: ProductTier.getHasCluePlus() → always true
-        ProductTierHasCluePlusFingerprint
-            .match(mutableClassDefBy(ProductTierHasCluePlusFingerprint.definingClass!!))
-            .method.apply {
-                removeInstructions(0, instructions.count())
-                addInstructions(0, "const/4 v0, 0x1\nreturn v0")
-            }
+        ProductTierHasCluePlusFingerprint.method.apply {
+            removeInstructions(0, instructions.count())
+            addInstructions(0, "const/4 v0, 0x1\nreturn v0")
+        }
 
         // Gate 2: UserPreference.getIsSubscribed() → always true
-        UserPreferenceIsSubscribedFingerprint
-            .match(mutableClassDefBy(UserPreferenceIsSubscribedFingerprint.definingClass!!))
-            .method.apply {
-                removeInstructions(0, instructions.count())
-                addInstructions(0, "const/4 v0, 0x1\nreturn v0")
-            }
+        UserPreferenceIsSubscribedFingerprint.method.apply {
+            removeInstructions(0, instructions.count())
+            addInstructions(0, "const/4 v0, 0x1\nreturn v0")
+        }
     }
 }
