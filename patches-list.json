@@ -1,5 +1,45 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "0.0.0",
-  "patches": []
+  "version": "1.0.0",
+  "patches": [
+    {
+      "name": "Unlock Plus",
+      "description": "Forces Clue Plus subscription active, unlocking all premium features.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.clue.android",
+          "name": "Clue Period & Cycle Tracker",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#E91E63",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": null,
+              "versionCodes": null,
+              "isExperimental": true,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "275.0",
+              "versionCodes": {
+                "ARM64_V8A": 3195,
+                "ARMEABI_V7A": 3195,
+                "X86_64": 3195,
+                "X86": 3195
+              },
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    }
+  ]
 }
