@@ -1,3 +1,9 @@
+## [1.1.0-dev.1](https://github.com/nibih/morphe-patches/compare/v1.0.0...v1.1.0-dev.1) (2026-12-07)
+
+### ✨ New Features
+
+* add Clue 281.0 target ([5d9f95a](https://github.com/nibih/morphe-patches/commit/5d9f95a390d4b156c53a905d4a99b1701c272200))
+
 ## 1.0.0 (2026-12-07)
 
 ### ✨ New Features
