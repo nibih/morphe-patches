@@ -1,12 +1,12 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.0.0** (`main`) · **1 patch** across **1 app** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.1.0** (`main`) · **1 patch** across **1 app** · back to [README](README.md)
 
 ---
 
 ## Clue Period & Cycle Tracker (com.clue.android)
 
-**Supported versions:** `275.0`
+**Supported versions:** `281.0` `275.0`
 
 | Patch | Details |
 |---|---|
