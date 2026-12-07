@@ -17,6 +17,10 @@ object Constants {
                 isExperimental = true
             ),
             AppTarget(
+                version = "281.0",
+                versionCode = 3201
+            ),
+            AppTarget(
                 version = "275.0",
                 versionCode = 3195
             )
