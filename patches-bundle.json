@@ -1,7 +1,7 @@
 {
-  "created_at": "",
-  "description": "",
-  "download_url": "",
+  "created_at": "2026-12-07T19:39:34",
+  "description": "## 1.0.0 (2026-12-07)\n\n### ✨ New Features\n\n* initial patches repository setup with Clue patch ([7475a56](https://github.com/nibih/morphe-patches/commit/7475a563330d665ab10858753148cbf1caf5a5b3))\n\n### 🐛 Bug Fixes\n\n* use Fingerprint.method in UnlockPlusPatch for morphe-patcher 2.8.2 ([379ba2d](https://github.com/nibih/morphe-patches/commit/379ba2dff1779f145212c829dd78bd4ba2dbdad8))",
+  "download_url": "https://github.com/nibih/morphe-patches/releases/download/v1.0.0/patches-1.0.0.mpp",
   "signature_download_url": "",
-  "version": ""
+  "version": "1.0.0"
 }
