@@ -3,8 +3,6 @@ package app.template.patches.clue
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.instructions
-import app.morphe.patcher.extensions.InstructionExtensions.removeInstructions
 import app.morphe.patcher.patch.bytecodePatch
 import app.template.patches.shared.Constants.CLUE_COMPATIBILITY
 import com.android.tools.smali.dexlib2.AccessFlags
@@ -64,10 +62,14 @@ val clueHidePromosPatch = bytecodePatch(
         BrazeAddInAppMessageFingerprint.methodOrNull?.addInstruction(0, "return-void")
         BrazeRegisterInAppMessageManagerFingerprint.methodOrNull?.addInstruction(0, "return-void")
 
-        BrazeRequestDisplayInAppMessageFingerprint.methodOrNull?.apply {
-            removeInstructions(0, instructions.count())
-            addInstructions(0, "const/4 v0, 0x0\nreturn v0")
-        }
+        // Prepend early return without removing instructions so try/catch blocks remain valid.
+        BrazeRequestDisplayInAppMessageFingerprint.methodOrNull?.addInstructions(
+            0,
+            """
+                const/4 v0, 0x0
+                return v0
+            """.trimIndent(),
+        )
 
         // Clear PaywallResponse.sale (p3) so time-limited sale banners don't show
         PaywallResponseConstructorFingerprint.methodOrNull?.addInstruction(0, "const/4 p3, 0x0")

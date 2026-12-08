@@ -3,8 +3,6 @@ package app.template.patches.clue
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.instructions
-import app.morphe.patcher.extensions.InstructionExtensions.removeInstructions
 import app.morphe.patcher.patch.bytecodePatch
 import app.template.patches.shared.Constants.CLUE_COMPATIBILITY
 import com.android.tools.smali.dexlib2.AccessFlags
@@ -88,14 +86,18 @@ val clueDisableTrackersPatch = bytecodePatch(
             fp.methodOrNull?.addInstruction(0, "return-void")
         }
 
+        // Prepend early return without removing instructions so try/catch blocks remain valid.
         listOf(
             BrazeCompanionIsDisabledFingerprint,
             BrazeCompanionOfflineFingerprint,
         ).forEach { fp ->
-            fp.methodOrNull?.apply {
-                removeInstructions(0, instructions.count())
-                addInstructions(0, "const/4 v0, 0x1\nreturn v0")
-            }
+            fp.methodOrNull?.addInstructions(
+                0,
+                """
+                    const/4 v0, 0x1
+                    return v0
+                """.trimIndent(),
+            )
         }
     }
 }
