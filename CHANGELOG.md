@@ -1,3 +1,9 @@
+## [1.2.1](https://github.com/nibih/morphe-patches/compare/v1.2.0...v1.2.1) (2026-12-08)
+
+### 🐛 Bug Fixes
+
+* prepend early returns to preserve try/catch blocks in Braze patches ([d6d73cc](https://github.com/nibih/morphe-patches/commit/d6d73cc74ac38ac528767d940d3029fbb9548e7a))
+
 ## [1.2.0](https://github.com/nibih/morphe-patches/compare/v1.1.0...v1.2.0) (2026-12-08)
 
 ### ✨ New Features
