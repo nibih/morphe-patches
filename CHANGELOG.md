@@ -1,3 +1,9 @@
+## [1.2.0](https://github.com/nibih/morphe-patches/compare/v1.1.0...v1.2.0) (2026-12-08)
+
+### ✨ New Features
+
+* fix Unlock Plus constructor patch and add GmsCore, tracker, and promo patches ([ae64ad8](https://github.com/nibih/morphe-patches/commit/ae64ad8f4141e244b9c5f12f8741c07d67aa0d7c))
+
 ## [1.1.0](https://github.com/nibih/morphe-patches/compare/v1.0.0...v1.1.0) (2026-12-07)
 
 ### ✨ New Features
