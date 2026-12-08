@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.1.0-dev.1** (`dev`) · **1 patch** across **1 app** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.1.0-dev.2** (`dev`) · **4 patches** across **1 app** · back to [README](README.md)
 
 ---
 
@@ -10,6 +10,9 @@
 
 | Patch | Details |
 |---|---|
+| **Disable trackers and analytics** | Disables Adjust ad attribution and Braze telemetry/outbound tracking requests. |
+| **GmsCore support** | Routes Google Play Services (Google Sign-In, push notifications) through Morphe or ReVanced MicroG/GmsCore. Health Connect is left untouched.<br><sub>Options: MicroG / GmsCore package, Original certificate SHA-1 (optional)</sub> |
+| **Hide promotional popups and sales** | Blocks Braze in-app promotional modals and clears sale/promo banners. |
 | **Unlock Plus** | Forces Clue Plus subscription active, unlocking all premium features. |
 
 ---
