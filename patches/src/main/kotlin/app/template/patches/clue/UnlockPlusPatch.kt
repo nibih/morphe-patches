@@ -11,13 +11,13 @@ import app.template.patches.shared.Constants.CLUE_COMPATIBILITY
  *
  * Two gates patched:
  *
- * Gate 1 – ProductTier.getHasCluePlus()Z → always true
- *   Root gate. Covers both launch path (InitializeResponseDto → UserPreference)
- *   and paywall path (PaywallResponse → ys1 subscription StateFlow).
+ * Gate 1 – ProductTier.<init>(ZLjava/lang/String;)V → force hasCluePlus (p1) = true
+ *   Root gate. Sets the backing field on construction, covering ProductTier.a()Z
+ *   and all R8-inlined direct iget-boolean reads (paywall gate, session init, etc.).
  *
  * Gate 2 – UserPreference.getIsSubscribed()Z → always true
- *   Proto accessor read by the User domain mapper (mp9). Ensures y6h.isSubscribed
- *   is always true even if ProductTier object is null or bypassed.
+ *   Proto accessor read by the User domain mapper. Ensures User.isSubscribed
+ *   is always true even before /initialize runs or if ProductTier is absent.
  */
 @Suppress("unused")
 val clueUnlockPlusPatch = bytecodePatch(
@@ -28,11 +28,8 @@ val clueUnlockPlusPatch = bytecodePatch(
     compatibleWith(CLUE_COMPATIBILITY)
 
     execute {
-        // Gate 1: ProductTier.getHasCluePlus() → always true
-        ProductTierHasCluePlusFingerprint.method.apply {
-            removeInstructions(0, instructions.count())
-            addInstructions(0, "const/4 v0, 0x1\nreturn v0")
-        }
+        // Gate 1: force ProductTier.hasCluePlus (p1) = true in <init>(Z, String)V
+        ProductTierConstructorFingerprint.method.addInstructions(0, "const/4 p1, 0x1")
 
         // Gate 2: UserPreference.getIsSubscribed() → always true
         UserPreferenceIsSubscribedFingerprint.method.apply {

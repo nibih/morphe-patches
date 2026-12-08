@@ -7,26 +7,20 @@ import com.android.tools.smali.dexlib2.AccessFlags
  * com/helloclue/userappmode/ProductTier – stable unobfuscated data class.
  * Fields: a:Z = hasCluePlus, b:String = analyticsValue
  *
- * hasCluePlus is the ROOT subscription gate. It flows via two independent paths:
+ * R8 inlines ProductTier.a()Z (getHasCluePlus) into direct field reads
+ * (iget-boolean ProductTier->a:Z) at 3 of 4 call sites (paywall gate,
+ * session init persistence, and fake-subscription check).
  *
- * Path 1 (launch):
- *   InitializeResponseDto.productTier.hasCluePlus
- *   → gc.smali writes it to UserPreference.isSubscribed_ via UserPreference.l(pref, Z)
- *   → mp9.b() reads getIsSubscribed() → constructs User(y6h) with isSubscribed = y6h.j:Z
- *   → 12 gate sites across the app read y6h.j:Z
- *
- * Path 2 (paywall/subscription refresh):
- *   PaywallResponse.productTier.hasCluePlus
- *   → ts1 reads it → calls ys1.t(Z) → emits to subscription StateFlow → UI gates
- *
- * Patching ProductTier.a()Z (getHasCluePlus) to always return true covers BOTH paths.
+ * Patching ProductTier.<init>(ZLjava/lang/String;)V to force p1 = true before
+ * iput-boolean covers both a()Z and every direct field read, without relying
+ * on R8-minified method or field names.
  */
-internal val ProductTierHasCluePlusFingerprint = Fingerprint(
+internal val ProductTierConstructorFingerprint = Fingerprint(
     definingClass = "Lcom/helloclue/userappmode/ProductTier;",
-    name = "a",
-    returnType = "Z",
-    parameters = emptyList(),
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    name = "<init>",
+    returnType = "V",
+    parameters = listOf("Z", "Ljava/lang/String;"),
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.CONSTRUCTOR),
 )
 
 /**
