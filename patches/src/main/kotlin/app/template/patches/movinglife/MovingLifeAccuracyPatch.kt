@@ -121,9 +121,9 @@ val movingLifeAccuracyPatch = bytecodePatch(
         }
 
         // Hook every call site invoking Myndk.getResultEight* / getResultFour* across the app.
-        classes.forEach { classDef ->
+        classDefForEach { classDef ->
             if (classDef.type.startsWith("Lapp/template/") || classDef.type == MYNDK_CLASS) {
-                return@forEach
+                return@classDefForEach
             }
 
             val candidateMethods = classDef.methods.filter { method ->
@@ -135,9 +135,9 @@ val movingLifeAccuracyPatch = bytecodePatch(
                         (ref.returnType == EIGHT_RESULT_DESC || ref.returnType == FOUR_RESULT_DESC)
                 }
             }
-            if (candidateMethods.isEmpty()) return@forEach
+            if (candidateMethods.isEmpty()) return@classDefForEach
 
-            val mutableClass = mutableClassDefBy(classDef)
+            val mutableClass = mutableClassDefByOrNull(classDef.type) ?: return@classDefForEach
             for (origMethod in candidateMethods) {
                 val mutableMethod = mutableClass.methods.firstOrNull {
                     it.name == origMethod.name &&

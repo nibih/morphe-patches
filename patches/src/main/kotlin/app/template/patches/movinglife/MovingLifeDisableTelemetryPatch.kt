@@ -41,9 +41,8 @@ val movingLifeDisableTelemetryPatch = bytecodePatch(
         )
         val targetMethods = setOf("init", "preInit", "initCrashReport")
 
-        classes.forEach { classDef ->
-            if (classDef.type !in targetClasses) return@forEach
-            val mutableClass = mutableClassDefBy(classDef)
+        targetClasses.forEach { type ->
+            val mutableClass = mutableClassDefByOrNull(type) ?: return@forEach
             mutableClass.methods.forEach { method ->
                 if (method.name in targetMethods && method.returnType == "V" && method.implementation != null) {
                     method.addInstruction(0, "return-void")
