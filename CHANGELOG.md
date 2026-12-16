@@ -1,3 +1,9 @@
+## [1.5.1](https://github.com/nibih/morphe-patches/compare/v1.5.0...v1.5.1) (2026-12-16)
+
+### 🐛 Bug Fixes
+
+* pass widget theme via bytecode hook to avoid XmlEncode on res/values ([bf5c107](https://github.com/nibih/morphe-patches/commit/bf5c107bd1f20049a7fd9269b16296a8c0402b07))
+
 ## [1.5.0](https://github.com/nibih/morphe-patches/compare/v1.4.2...v1.5.0) (2026-12-16)
 
 ### ✨ New Features
