@@ -1,3 +1,9 @@
+## [1.4.2](https://github.com/nibih/morphe-patches/compare/v1.4.1...v1.4.2) (2026-12-16)
+
+### 🐛 Bug Fixes
+
+* make built-in and custom widgets full-width and polish dashboard/compact layouts ([a647c9e](https://github.com/nibih/morphe-patches/commit/a647c9e97e0e7b030199927d36d33b492040f992))
+
 ## [1.4.1](https://github.com/nibih/morphe-patches/compare/v1.4.0...v1.4.1) (2026-12-16)
 
 ### 🐛 Bug Fixes
