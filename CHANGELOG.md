@@ -1,3 +1,9 @@
+## [1.4.1](https://github.com/nibih/morphe-patches/compare/v1.4.0...v1.4.1) (2026-12-16)
+
+### 🐛 Bug Fixes
+
+* use actual cycle length via Analysis hook and allow larger widget sizing ([03b5f6b](https://github.com/nibih/morphe-patches/commit/03b5f6b85429fb1a0d0d968ae6622a83cdfaf22a))
+
 ## [1.4.0](https://github.com/nibih/morphe-patches/compare/v1.3.0...v1.4.0) (2026-12-16)
 
 ### ✨ New Features

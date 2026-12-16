@@ -1,10 +1,10 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "patches": [
     {
       "name": "Better widgets",
-      "description": "Adds Clue Compact, Clue Dashboard (4x2 with phase, fertile window & symptom predictions), and Clue Discreet widgets with theme options, and unlocks resizing on built-in widgets.",
+      "description": "Adds Clue Compact, Clue Dashboard (with phase, fertile window & symptom predictions), and Clue Discreet widgets with theme options, and unlocks larger resizing on built-in widgets.",
       "default": false,
       "category": null,
       "compatiblePackages": [
