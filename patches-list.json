@@ -1,10 +1,10 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "patches": [
     {
       "name": "Better widgets",
-      "description": "Adds Clue Compact, Clue Dashboard (with phase, fertile window & symptom predictions), and Clue Discreet widgets with theme options, and unlocks larger resizing on built-in widgets.",
+      "description": "Adds full-width Clue-styled widgets (Clue Compact, Clue Dashboard with phase, fertile window & symptom predictions, and Clue Discreet) without altering built-in widgets.",
       "default": false,
       "category": null,
       "compatiblePackages": [
@@ -70,10 +70,10 @@
           "description": "Visual style for the custom Clue widgets.",
           "required": true,
           "type": "java.lang.String (Kotlin reflection is not available)",
-          "default": "dark",
+          "default": "clue",
           "values": {
-            "Dark (default)": "dark",
-            "Light": "light",
+            "Clue Native (default)": "clue",
+            "Clue Dark": "dark",
             "Transparent": "transparent",
             "Material You (Android 12+)": "material_you"
           }

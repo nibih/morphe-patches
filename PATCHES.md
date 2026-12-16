@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.4.2** (`main`) · **6 patches** across **1 app** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.5.0** (`main`) · **6 patches** across **1 app** · back to [README](README.md)
 
 ---
 
@@ -10,7 +10,7 @@
 
 | Patch | Details |
 |---|---|
-| **Better widgets** | Adds Clue Compact, Clue Dashboard (with phase, fertile window &amp; symptom predictions), and Clue Discreet widgets with theme options, and unlocks larger resizing on built-in widgets.<br><sub>Options: Widget theme</sub> |
+| **Better widgets** | Adds full-width Clue-styled widgets (Clue Compact, Clue Dashboard with phase, fertile window &amp; symptom predictions, and Clue Discreet) without altering built-in widgets.<br><sub>Options: Widget theme</sub> |
 | **Custom app name** | Changes Clue's launcher and app name (e.g. to a discreet label like Journal or Notes).<br><sub>Options: App name</sub> |
 | **Disable trackers and analytics** | Disables Adjust, Braze telemetry, Datadog RUM, Firebase Analytics collection, and strips the AD_ID permission. |
 | **GmsCore support** | Routes Google Play Services (Google Sign-In, push notifications) through Morphe or ReVanced MicroG/GmsCore. Health Connect is left untouched.<br><sub>Options: MicroG / GmsCore package, Original certificate SHA-1 (optional)</sub> |

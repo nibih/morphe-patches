@@ -1,3 +1,9 @@
+## [1.5.0](https://github.com/nibih/morphe-patches/compare/v1.4.2...v1.5.0) (2026-12-16)
+
+### ✨ New Features
+
+* match Clue native widget style, add Cycle Ring and Phase Timeline graphs, and restore built-in widget sizes ([7434708](https://github.com/nibih/morphe-patches/commit/7434708bf14973621d7f9e1d247ccd2643858aaf))
+
 ## [1.4.2](https://github.com/nibih/morphe-patches/compare/v1.4.1...v1.4.2) (2026-12-16)
 
 ### 🐛 Bug Fixes
