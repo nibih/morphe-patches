@@ -42,6 +42,19 @@ private val SymptomPredictionResponseConstructorFingerprint = Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.CONSTRUCTOR),
 )
 
+private val AnalysisConstructorFingerprint = Fingerprint(
+    definingClass = "Lcom/helloclue/model/cycles/Analysis;",
+    name = "<init>",
+    returnType = "V",
+    parameters = listOf(
+        "Ljava/lang/Integer;",
+        "Ljava/lang/Integer;",
+        "Ljava/lang/Integer;",
+        "Ljava/lang/Integer;",
+    ),
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.CONSTRUCTOR),
+)
+
 private data class WidgetPalette(
     val bgSolid: String,
     val bgStroke: String,
@@ -98,16 +111,17 @@ private fun buildCompactLayoutXml(p: WidgetPalette) = """<?xml version="1.0" enc
     android:background="@drawable/clue_better_widget_bg"
     android:gravity="center_vertical"
     android:orientation="vertical"
-    android:paddingLeft="14dp"
-    android:paddingTop="8dp"
-    android:paddingRight="14dp"
-    android:paddingBottom="8dp">
+    android:paddingLeft="16dp"
+    android:paddingTop="10dp"
+    android:paddingRight="16dp"
+    android:paddingBottom="10dp">
 
     <TextView
         android:id="@+id/clue_compact_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:ellipsize="end"
+        android:includeFontPadding="false"
         android:maxLines="1"
         android:shadowColor="#66000000"
         android:shadowDy="1"
@@ -121,8 +135,9 @@ private fun buildCompactLayoutXml(p: WidgetPalette) = """<?xml version="1.0" enc
         android:id="@+id/clue_compact_subtitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginTop="3dp"
         android:ellipsize="end"
+        android:includeFontPadding="false"
         android:maxLines="1"
         android:shadowColor="#66000000"
         android:shadowDy="1"
@@ -141,16 +156,17 @@ private fun buildDiscreetLayoutXml(p: WidgetPalette) = """<?xml version="1.0" en
     android:background="@drawable/clue_better_widget_bg"
     android:gravity="center"
     android:orientation="horizontal"
-    android:paddingLeft="12dp"
-    android:paddingTop="6dp"
-    android:paddingRight="12dp"
-    android:paddingBottom="6dp">
+    android:paddingLeft="14dp"
+    android:paddingTop="8dp"
+    android:paddingRight="14dp"
+    android:paddingBottom="8dp">
 
     <TextView
         android:id="@+id/clue_discreet_text"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:ellipsize="end"
+        android:includeFontPadding="false"
         android:maxLines="1"
         android:shadowColor="#66000000"
         android:shadowDy="1"
@@ -180,7 +196,11 @@ private fun buildDashboardLayoutXml(p: WidgetPalette) = """<?xml version="1.0" e
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:ellipsize="end"
+        android:includeFontPadding="false"
         android:maxLines="1"
+        android:shadowColor="#66000000"
+        android:shadowDy="1"
+        android:shadowRadius="2"
         android:text="Clue Dashboard"
         android:textColor="${p.titleColor}"
         android:textSize="15sp"
@@ -190,9 +210,13 @@ private fun buildDashboardLayoutXml(p: WidgetPalette) = """<?xml version="1.0" e
         android:id="@+id/clue_dash_period"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="5dp"
         android:ellipsize="end"
+        android:includeFontPadding="false"
         android:maxLines="1"
+        android:shadowColor="#66000000"
+        android:shadowDy="1"
+        android:shadowRadius="2"
         android:text="Open Clue once to sync"
         android:textColor="${p.bodyColor}"
         android:textSize="13sp" />
@@ -201,9 +225,13 @@ private fun buildDashboardLayoutXml(p: WidgetPalette) = """<?xml version="1.0" e
         android:id="@+id/clue_dash_fertile"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginTop="3dp"
         android:ellipsize="end"
+        android:includeFontPadding="false"
         android:maxLines="1"
+        android:shadowColor="#66000000"
+        android:shadowDy="1"
+        android:shadowRadius="2"
         android:text=""
         android:textColor="${p.bodyColor}"
         android:textSize="12sp" />
@@ -212,9 +240,13 @@ private fun buildDashboardLayoutXml(p: WidgetPalette) = """<?xml version="1.0" e
         android:id="@+id/clue_dash_footer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="5dp"
         android:ellipsize="end"
+        android:includeFontPadding="false"
         android:maxLines="1"
+        android:shadowColor="#66000000"
+        android:shadowDy="1"
+        android:shadowRadius="2"
         android:text=""
         android:textColor="${p.subtitleColor}"
         android:textSize="12sp" />
@@ -224,13 +256,13 @@ private fun buildDashboardLayoutXml(p: WidgetPalette) = """<?xml version="1.0" e
 private const val COMPACT_WIDGET_INFO_XML = """<?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:initialLayout="@layout/clue_compact_widget"
-    android:minHeight="40dp"
-    android:minResizeHeight="40dp"
-    android:minResizeWidth="110dp"
-    android:minWidth="180dp"
+    android:minHeight="64dp"
+    android:minResizeHeight="56dp"
+    android:minResizeWidth="180dp"
+    android:minWidth="250dp"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="1"
-    android:targetCellWidth="3"
+    android:targetCellWidth="4"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />
 """
@@ -238,10 +270,10 @@ private const val COMPACT_WIDGET_INFO_XML = """<?xml version="1.0" encoding="utf
 private const val DISCREET_WIDGET_INFO_XML = """<?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:initialLayout="@layout/clue_discreet_widget"
-    android:minHeight="40dp"
-    android:minResizeHeight="40dp"
+    android:minHeight="56dp"
+    android:minResizeHeight="48dp"
     android:minResizeWidth="110dp"
-    android:minWidth="110dp"
+    android:minWidth="140dp"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="1"
     android:targetCellWidth="2"
@@ -252,26 +284,26 @@ private const val DISCREET_WIDGET_INFO_XML = """<?xml version="1.0" encoding="ut
 private const val DASHBOARD_WIDGET_INFO_XML = """<?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:initialLayout="@layout/clue_dashboard_widget"
-    android:minHeight="110dp"
-    android:minResizeHeight="90dp"
-    android:minResizeWidth="180dp"
+    android:minHeight="150dp"
+    android:minResizeHeight="110dp"
+    android:minResizeWidth="220dp"
     android:minWidth="250dp"
     android:resizeMode="horizontal|vertical"
-    android:targetCellHeight="2"
+    android:targetCellHeight="3"
     android:targetCellWidth="4"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />
 """
 
 /**
- * Adds three custom home-screen widgets (Clue Compact, Clue Dashboard 4x2, and Clue Discreet)
- * with selectable themes (Dark, Light, Transparent, Material You) and unlocks flexible resizing
- * on Clue's built-in widgets.
+ * Adds three custom home-screen widgets (Clue Compact, Clue Dashboard, and Clue Discreet)
+ * with selectable themes (Dark, Light, Transparent, Material You) and unlocks larger resizing
+ * on Clue's built-in widgets without shrinking their minimums.
  */
 @Suppress("unused")
 val clueBetterWidgetsPatch = bytecodePatch(
     name = "Better widgets",
-    description = "Adds Clue Compact, Clue Dashboard (4x2 with phase, fertile window & symptom predictions), and Clue Discreet widgets with theme options, and unlocks resizing on built-in widgets.",
+    description = "Adds Clue Compact, Clue Dashboard (with phase, fertile window & symptom predictions), and Clue Discreet widgets with theme options, and unlocks larger resizing on built-in widgets.",
     default = false,
 ) {
     compatibleWith(CLUE_COMPATIBILITY)
@@ -296,7 +328,7 @@ val clueBetterWidgetsPatch = bytecodePatch(
             execute {
                 val palette = paletteFor(widgetTheme ?: "dark")
 
-                // 1. Unlock flexible horizontal|vertical resizing on Clue's built-in widgets.
+                // 1. Unlock larger resizing on Clue's built-in widgets without shrinking minimums.
                 listOf(
                     "res/xml/cycleview_app_widget_info.xml",
                     "res/xml/tracking_app_widget_info.xml",
@@ -306,8 +338,8 @@ val clueBetterWidgetsPatch = bytecodePatch(
                             val provider = doc.getElementsByTagName("appwidget-provider").item(0) as? Element
                                 ?: return@use
                             provider.setAttribute("android:resizeMode", "horizontal|vertical")
-                            provider.setAttribute("android:minResizeWidth", "110dp")
-                            provider.setAttribute("android:minResizeHeight", "40dp")
+                            provider.removeAttribute("android:maxResizeWidth")
+                            provider.removeAttribute("android:maxResizeHeight")
                         }
                     }
                 }
@@ -395,6 +427,13 @@ val clueBetterWidgetsPatch = bytecodePatch(
             addInstruction(
                 instructions.lastIndex,
                 "invoke-static/range { p0 .. p0 }, $WIDGET_BRIDGE_CLASS->onSymptomPredictions(Ljava/lang/Object;)V",
+            )
+        }
+
+        AnalysisConstructorFingerprint.methodOrNull?.apply {
+            addInstruction(
+                instructions.lastIndex,
+                "invoke-static/range { p0 .. p0 }, $WIDGET_BRIDGE_CLASS->onAnalysis(Ljava/lang/Object;)V",
             )
         }
     }

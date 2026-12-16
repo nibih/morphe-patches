@@ -19,7 +19,8 @@ import java.util.regex.Pattern;
 
 /**
  * Caches Clue's cycle, phase, and symptom prediction data into SharedPreferences so custom
- * home-screen widgets stay live without touching obfuscated DB internals.
+ * home-screen widgets stay accurate (using the user's real cycle length and Clue's computed
+ * phases) without touching obfuscated DB internals.
  */
 @SuppressWarnings("unused")
 public class ClueWidgetBridge {
@@ -28,13 +29,16 @@ public class ClueWidgetBridge {
     private static final String KEY_CYCLE_START = "cycle_start";
     private static final String KEY_CYCLE_END = "cycle_end";
     private static final String KEY_CYCLE_LENGTH = "cycle_length";
+    private static final String KEY_LAST_CYCLE_LENGTH = "last_cycle_length";
     private static final String KEY_PERIOD_LENGTH = "period_length";
     private static final String KEY_PHASES = "cycle_phases";
     private static final String KEY_PREDICTIONS = "symptom_predictions";
 
-    private static final Pattern CYCLE_START_RE = Pattern.compile("Cycle\\(start=(\\d{4}-\\d{2}-\\d{2})");
-    private static final Pattern CYCLE_END_RE = Pattern.compile(", end=(\\d{4}-\\d{2}-\\d{2})");
+    // Anchored directly inside Cycle(...) so end=null never accidentally matches a Phase's end date.
+    private static final Pattern CYCLE_RE =
+            Pattern.compile("Cycle\\(start=(\\d{4}-\\d{2}-\\d{2}),\\s*end=(null|\\d{4}-\\d{2}-\\d{2})");
     private static final Pattern CYCLE_LEN_RE = Pattern.compile("cycleLength=(\\d+)");
+    private static final Pattern LAST_CYCLE_LEN_RE = Pattern.compile("lastCycleLength=(\\d+)");
     private static final Pattern PERIOD_LEN_RE = Pattern.compile("periodLength=(\\d+)");
     private static final Pattern PHASE_RE =
             Pattern.compile("Phase\\(type=([^,\\)]+),\\s*start=(\\d{4}-\\d{2}-\\d{2}),\\s*end=(\\d{4}-\\d{2}-\\d{2})");
@@ -60,19 +64,26 @@ public class ClueWidgetBridge {
             SharedPreferences.Editor ed = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit();
             boolean changed = false;
 
-            Matcher mStart = CYCLE_START_RE.matcher(text);
-            if (mStart.find()) {
-                ed.putString(KEY_CYCLE_START, mStart.group(1));
+            Matcher mCycle = CYCLE_RE.matcher(text);
+            if (mCycle.find()) {
+                ed.putString(KEY_CYCLE_START, mCycle.group(1));
+                String endVal = mCycle.group(2);
+                if ("null".equals(endVal)) {
+                    ed.remove(KEY_CYCLE_END);
+                } else {
+                    ed.putString(KEY_CYCLE_END, endVal);
+                }
                 changed = true;
             }
-            Matcher mEnd = CYCLE_END_RE.matcher(text);
-            if (mEnd.find()) {
-                ed.putString(KEY_CYCLE_END, mEnd.group(1));
-                changed = true;
-            }
+
             Matcher mLen = CYCLE_LEN_RE.matcher(text);
             if (mLen.find()) {
                 ed.putInt(KEY_CYCLE_LENGTH, Integer.parseInt(mLen.group(1)));
+                changed = true;
+            }
+            Matcher mLastLen = LAST_CYCLE_LEN_RE.matcher(text);
+            if (mLastLen.find()) {
+                ed.putInt(KEY_LAST_CYCLE_LENGTH, Integer.parseInt(mLastLen.group(1)));
                 changed = true;
             }
             Matcher mPer = PERIOD_LEN_RE.matcher(text);
@@ -93,6 +104,39 @@ public class ClueWidgetBridge {
             }
             if (phases.length() > 0) {
                 ed.putString(KEY_PHASES, phases.toString());
+                changed = true;
+            }
+
+            if (changed) {
+                ed.apply();
+                refreshAllWidgets(ctx);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void onAnalysis(Object analysis) {
+        try {
+            Context ctx = appContext;
+            if (ctx == null || analysis == null) return;
+
+            String text = String.valueOf(analysis);
+            SharedPreferences.Editor ed = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit();
+            boolean changed = false;
+
+            Matcher mLen = CYCLE_LEN_RE.matcher(text);
+            if (mLen.find()) {
+                ed.putInt(KEY_CYCLE_LENGTH, Integer.parseInt(mLen.group(1)));
+                changed = true;
+            }
+            Matcher mLastLen = LAST_CYCLE_LEN_RE.matcher(text);
+            if (mLastLen.find()) {
+                ed.putInt(KEY_LAST_CYCLE_LENGTH, Integer.parseInt(mLastLen.group(1)));
+                changed = true;
+            }
+            Matcher mPer = PERIOD_LEN_RE.matcher(text);
+            if (mPer.find()) {
+                ed.putInt(KEY_PERIOD_LENGTH, Integer.parseInt(mPer.group(1)));
                 changed = true;
             }
 
@@ -152,6 +196,18 @@ public class ClueWidgetBridge {
         return PendingIntent.getActivity(context, 0, intent, flags);
     }
 
+    private static final class PhaseEntry {
+        final String type;
+        final LocalDate start;
+        final LocalDate end;
+
+        PhaseEntry(String type, LocalDate start, LocalDate end) {
+            this.type = type;
+            this.start = start;
+            this.end = end;
+        }
+    }
+
     public static final class Snapshot {
         public final String compactTitle;
         public final String compactSubtitle;
@@ -201,33 +257,66 @@ public class ClueWidgetBridge {
             int cycleDay = (int) ChronoUnit.DAYS.between(start, today) + 1;
             if (cycleDay < 1) cycleDay = 1;
 
-            int cycleLen = prefs.getInt(KEY_CYCLE_LENGTH, 28);
+            int storedCycleLen = prefs.getInt(KEY_CYCLE_LENGTH, 0);
+            int lastCycleLen = prefs.getInt(KEY_LAST_CYCLE_LENGTH, 0);
+            int cycleLen = storedCycleLen > 0 ? storedCycleLen : (lastCycleLen > 0 ? lastCycleLen : 28);
             int periodLen = prefs.getInt(KEY_PERIOD_LENGTH, 5);
+            if (periodLen <= 0) periodLen = 5;
 
-            String endStr = prefs.getString(KEY_CYCLE_END, null);
-            LocalDate nextPeriod = null;
-            if (endStr != null) {
-                try {
-                    LocalDate endDate = LocalDate.parse(endStr);
-                    if (!endDate.isBefore(start)) {
-                        nextPeriod = endDate.plusDays(1);
+            List<PhaseEntry> phases = parsePhases(prefs.getString(KEY_PHASES, null));
+
+            // 1. Check Clue's actual Period phase(s) first (most accurate for both ongoing and predicted).
+            PhaseEntry activePeriodPhase = null;
+            LocalDate predictedNextPeriod = null;
+            for (PhaseEntry p : phases) {
+                if ("Period".equalsIgnoreCase(p.type)) {
+                    if (!today.isBefore(p.start) && !today.isAfter(p.end)) {
+                        activePeriodPhase = p;
+                    } else if (p.start.isAfter(today)) {
+                        if (predictedNextPeriod == null || p.start.isBefore(predictedNextPeriod)) {
+                            predictedNextPeriod = p.start;
+                        }
                     }
-                } catch (Throwable ignored) {
+                }
+            }
+
+            // 2. Otherwise use Cycle.end + 1 day if Cycle.end is a real future/cycle-end date,
+            //    or Cycle.start + user's actual cycleLength (e.g. 24 days).
+            LocalDate nextPeriod = predictedNextPeriod;
+            if (nextPeriod == null) {
+                String endStr = prefs.getString(KEY_CYCLE_END, null);
+                if (endStr != null) {
+                    try {
+                        LocalDate endDate = LocalDate.parse(endStr);
+                        // Guard against short non-cycle end dates; a cycle is >= 14 days.
+                        if (ChronoUnit.DAYS.between(start, endDate) >= 13) {
+                            nextPeriod = endDate.plusDays(1);
+                        }
+                    } catch (Throwable ignored) {
+                    }
                 }
             }
             if (nextPeriod == null) {
-                nextPeriod = start.plusDays(Math.max(cycleLen, 15));
+                nextPeriod = start.plusDays(cycleLen);
             }
 
             long daysUntil = ChronoUnit.DAYS.between(today, nextPeriod);
-            String phasesRaw = prefs.getString(KEY_PHASES, null);
-            String activePhase = findActivePhase(phasesRaw, today);
-            String fertileSummary = findFertileSummary(phasesRaw, today);
+            String activePhase = findBestActivePhase(phases, today);
+            String fertileSummary = findFertileSummary(phases, today);
 
             String title;
             String discreet;
             String periodLine;
-            if (cycleDay <= periodLen) {
+            if (activePeriodPhase != null) {
+                int pDay = (int) ChronoUnit.DAYS.between(activePeriodPhase.start, today) + 1;
+                long left = Math.max(ChronoUnit.DAYS.between(today, activePeriodPhase.end), 0);
+                int totalDays = (int) ChronoUnit.DAYS.between(activePeriodPhase.start, activePeriodPhase.end) + 1;
+                title = left > 0
+                        ? "Period Day " + pDay + " \u00B7 " + left + "d left"
+                        : "Period Day " + pDay;
+                discreet = "P" + pDay;
+                periodLine = "Period: Day " + pDay + " of " + totalDays;
+            } else if (phases.isEmpty() && cycleDay <= periodLen) {
                 int left = Math.max(periodLen - cycleDay, 0);
                 title = left > 0
                         ? "Period Day " + cycleDay + " \u00B7 " + left + "d left"
@@ -250,7 +339,9 @@ public class ClueWidgetBridge {
             }
 
             String preds = formatMatchingPredictions(prefs.getString(KEY_PREDICTIONS, null), cycleDay);
-            String avgLine = "Avg " + cycleLen + "d cycle \u00B7 " + periodLen + "d period";
+            String avgLine = (storedCycleLen > 0 || lastCycleLen > 0)
+                    ? "Avg " + cycleLen + "d cycle \u00B7 " + periodLen + "d period"
+                    : periodLen + "d period";
 
             String subtitle;
             if (preds != null) {
@@ -273,45 +364,84 @@ public class ClueWidgetBridge {
         }
     }
 
-    private static String findActivePhase(String raw, LocalDate today) {
-        if (raw == null || raw.isEmpty()) return null;
+    private static List<PhaseEntry> parsePhases(String raw) {
+        List<PhaseEntry> out = new ArrayList<>();
+        if (raw == null || raw.isEmpty()) return out;
         for (String entry : raw.split("\\|")) {
             String[] parts = entry.split(":");
             if (parts.length != 3) continue;
             try {
-                LocalDate s = LocalDate.parse(parts[1]);
-                LocalDate e = LocalDate.parse(parts[2]);
-                if (!today.isBefore(s) && !today.isAfter(e)) {
-                    return prettifyLabel(parts[0]);
-                }
+                out.add(new PhaseEntry(parts[0], LocalDate.parse(parts[1]), LocalDate.parse(parts[2])));
             } catch (Throwable ignored) {
             }
+        }
+        return out;
+    }
+
+    private static int phasePriority(String type) {
+        if ("Period".equalsIgnoreCase(type)) return 100;
+        if ("Ovulation".equalsIgnoreCase(type)) return 90;
+        if ("Pms".equalsIgnoreCase(type)) return 80;
+        if ("ConceptionHigh".equalsIgnoreCase(type)) return 75;
+        if ("Fertile".equalsIgnoreCase(type) || "Conception".equalsIgnoreCase(type)) return 70;
+        if (type.startsWith("Early") || type.startsWith("Mid") || type.startsWith("Late")) return 50;
+        return 30;
+    }
+
+    private static String findBestActivePhase(List<PhaseEntry> phases, LocalDate today) {
+        PhaseEntry best = null;
+        int bestPrio = -1;
+        for (PhaseEntry p : phases) {
+            if (!today.isBefore(p.start) && !today.isAfter(p.end)) {
+                int prio = phasePriority(p.type);
+                if (prio > bestPrio) {
+                    best = p;
+                    bestPrio = prio;
+                }
+            }
+        }
+        return best != null ? formatPhaseName(best.type) : null;
+    }
+
+    private static String findFertileSummary(List<PhaseEntry> phases, LocalDate today) {
+        PhaseEntry active = null;
+        PhaseEntry upcoming = null;
+        for (PhaseEntry p : phases) {
+            String lower = p.type.toLowerCase(Locale.US);
+            if (!lower.contains("fertile") && !lower.contains("ovul") && !lower.contains("conception")) {
+                continue;
+            }
+            if (!today.isBefore(p.start) && !today.isAfter(p.end)) {
+                if (active == null || phasePriority(p.type) > phasePriority(active.type)) {
+                    active = p;
+                }
+            } else if (today.isBefore(p.start)) {
+                if (upcoming == null || p.start.isBefore(upcoming.start)) {
+                    upcoming = p;
+                }
+            }
+        }
+        if (active != null) {
+            String label = formatPhaseName(active.type);
+            return active.start.equals(active.end)
+                    ? label + ": today (" + active.start.format(SHORT_DATE) + ")"
+                    : label + ": active (" + active.start.format(SHORT_DATE) + "\u2013" + active.end.format(SHORT_DATE) + ")";
+        }
+        if (upcoming != null) {
+            long days = ChronoUnit.DAYS.between(today, upcoming.start);
+            return formatPhaseName(upcoming.type) + ": in " + days + "d (" + upcoming.start.format(SHORT_DATE) + ")";
         }
         return null;
     }
 
-    private static String findFertileSummary(String raw, LocalDate today) {
-        if (raw == null || raw.isEmpty()) return null;
-        for (String entry : raw.split("\\|")) {
-            String[] parts = entry.split(":");
-            if (parts.length != 3) continue;
-            String lower = parts[0].toLowerCase(Locale.US);
-            if (!lower.contains("fertile") && !lower.contains("ovul")) continue;
-            try {
-                LocalDate s = LocalDate.parse(parts[1]);
-                LocalDate e = LocalDate.parse(parts[2]);
-                String label = prettifyLabel(parts[0]);
-                if (!today.isBefore(s) && !today.isAfter(e)) {
-                    return label + ": active (" + s.format(SHORT_DATE) + "\u2013" + e.format(SHORT_DATE) + ")";
-                }
-                if (today.isBefore(s)) {
-                    long days = ChronoUnit.DAYS.between(today, s);
-                    return label + ": in " + days + "d (" + s.format(SHORT_DATE) + ")";
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        return null;
+    private static String formatPhaseName(String raw) {
+        if ("Pms".equalsIgnoreCase(raw)) return "PMS";
+        if ("ConceptionHigh".equalsIgnoreCase(raw)) return "High fertility";
+        if ("Fertile".equalsIgnoreCase(raw)) return "Fertile window";
+        // Split CamelCase (e.g. EarlyFollicular -> Early follicular)
+        String spaced = raw.replaceAll("([a-z])([A-Z])", "$1 $2").replace('_', ' ').replace('-', ' ').trim();
+        if (spaced.isEmpty()) return raw;
+        return Character.toUpperCase(spaced.charAt(0)) + spaced.substring(1).toLowerCase(Locale.US);
     }
 
     private static String formatMatchingPredictions(String raw, int cycleDay) {
