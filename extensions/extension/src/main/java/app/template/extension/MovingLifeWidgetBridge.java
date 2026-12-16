@@ -187,7 +187,9 @@ public class MovingLifeWidgetBridge {
                     if (c != null && c.moveToFirst()) return true;
                 } catch (Throwable ignored) {
                 } finally {
-                    closeQuiet(c);
+                    if (c != null) {
+                        try { c.close(); } catch (Throwable ignored) {}
+                    }
                     closeQuiet(db);
                 }
             }
