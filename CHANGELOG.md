@@ -1,3 +1,9 @@
+## [1.7.0](https://github.com/nibih/morphe-patches/compare/v1.6.0...v1.7.0) (2026-12-16)
+
+### ✨ New Features
+
+* add on-device widget theme and opacity configurator ([e2fe03d](https://github.com/nibih/morphe-patches/commit/e2fe03dd38f4dad8cacaa6a21a29b9430dce31fe))
+
 ## [1.6.0](https://github.com/nibih/morphe-patches/compare/v1.5.1...v1.6.0) (2026-12-16)
 
 ### ✨ New Features

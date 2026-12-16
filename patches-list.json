@@ -1,10 +1,10 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "patches": [
     {
       "name": "Better widgets",
-      "description": "Adds Clue-styled home-screen widgets (Clue Compact, Clue Dashboard with cycle ring, labeled timeline & stat tiles, and Clue Discreet) with live previews.",
+      "description": "Adds Clue-styled home-screen widgets (Clue Compact, Clue Dashboard, and Clue Discreet) with live previews and an on-device theme & opacity configurator.",
       "default": false,
       "category": null,
       "compatiblePackages": [
@@ -66,14 +66,16 @@
       "options": [
         {
           "key": "widgetTheme",
-          "title": "Widget theme",
-          "description": "Visual style for the custom Clue widgets.",
+          "title": "Default widget theme",
+          "description": "Default theme for new widgets (can be customized per widget on-device).",
           "required": true,
           "type": "java.lang.String (Kotlin reflection is not available)",
-          "default": "clue",
+          "default": "auto",
           "values": {
-            "Clue Native (default)": "clue",
+            "Auto (System Day/Night)": "auto",
+            "Clue Native": "clue",
             "Clue Dark": "dark",
+            "AMOLED Black": "amoled",
             "Transparent": "transparent",
             "Material You (Android 12+)": "material_you"
           }
