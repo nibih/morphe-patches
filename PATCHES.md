@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.7.0** (`main`) · **6 patches** across **1 app** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.8.0** (`main`) · **11 patches** across **2 apps** · back to [README](README.md)
 
 ---
 
@@ -16,5 +16,19 @@
 | **GmsCore support** | Routes Google Play Services (Google Sign-In, push notifications) through Morphe or ReVanced MicroG/GmsCore. Health Connect is left untouched.<br><sub>Options: MicroG / GmsCore package, Original certificate SHA-1 (optional)</sub> |
 | **Hide promotional popups and sales** | Blocks Braze in-app promotional modals and clears sale/promo banners. |
 | **Unlock Plus** | Forces Clue Plus subscription active, unlocking all premium features. |
+
+---
+
+## MovingLife (com.moving.movinglife)
+
+**Supported versions:** `5.13.1`
+
+| Patch | Details |
+|---|---|
+| **Accurate body composition** | Upgrades MovingLife 8-electrode &amp; 4-electrode calculations with clinical BMR/TDEE (Katch-McArdle / Mifflin-St Jeor / Cunningham), locale &amp; activity fixes, exact BMI, and optional calibration offset.<br><sub>Options: BMR &amp; TDEE formula, Activity level override, BIA population profile, +2 more</sub> |
+| **Better charts** | Adds a 7-day EMA trend line overlay, smooth bezier curves, smart Y-axis auto-scaling, and pinch-to-zoom/drag on MovingLife charts.<br><sub>Options: 7-day EMA trend overlay, Smooth bezier curves, Pinch-to-zoom &amp; smart Y-axis</sub> |
+| **Disable telemetry &amp; trackers** | Disables Umeng analytics, Tencent Bugly crash reporting, and Facebook auto-initialization in MovingLife. |
+| **Expanded Health Connect permissions** | Declares Health Connect write permissions for Lean Body Mass, Bone Mass, Body Water, and BMR in MovingLife. |
+| **Weight &amp; trend widget** | Adds a full-width MovingLife home-screen widget showing latest weight, body fat, muscle, BMR, and a 7-day EMA trend sparkline. |
 
 ---

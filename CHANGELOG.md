@@ -1,3 +1,13 @@
+## [1.8.0](https://github.com/nibih/morphe-patches/compare/v1.7.0...v1.8.0) (2026-12-16)
+
+### ✨ New Features
+
+* add MovingLife patch suite (accurate body composition, better charts, telemetry strip, Health Connect, widget) ([67bd26e](https://github.com/nibih/morphe-patches/commit/67bd26e9466fd0f08589a8724a8e1545b6825276))
+
+### 🐛 Bug Fixes
+
+* use classDefForEach and mutableClassDefByOrNull in MovingLife patches ([b088d82](https://github.com/nibih/morphe-patches/commit/b088d82205bb4efa66a5fbb73a2411ce234d9082))
+
 ## [1.7.0](https://github.com/nibih/morphe-patches/compare/v1.6.0...v1.7.0) (2026-12-16)
 
 ### ✨ New Features
