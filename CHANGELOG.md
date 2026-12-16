@@ -1,3 +1,13 @@
+## [1.12.0](https://github.com/nibih/morphe-patches/compare/v1.11.0...v1.12.0) (2026-12-16)
+
+### ✨ New Features
+
+* release MovingLife 2.0 full revamp (4-tab lab, interactive trends, Navy tape fusion, live settings, CSV/JSON export, Health Connect sync, configurable widgets) ([c3b5121](https://github.com/nibih/morphe-patches/commit/c3b5121fb7325abe973391955483458ecd1c3d78))
+
+### 🐛 Bug Fixes
+
+* close SQLite cursor directly in MovingLifeWidgetBridge.hasExistingLocalWeights ([4c38002](https://github.com/nibih/morphe-patches/commit/4c38002bcdb48a1fa7c4c7ec4d96473a42f68f14))
+
 ## [1.11.0](https://github.com/nibih/morphe-patches/compare/v1.10.0...v1.11.0) (2026-12-16)
 
 ### ⚠ BREAKING CHANGES
