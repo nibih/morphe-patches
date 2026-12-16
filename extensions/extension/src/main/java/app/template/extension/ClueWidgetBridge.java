@@ -216,6 +216,7 @@ public class ClueWidgetBridge {
         public final String compactTitle;
         public final String compactSubtitle;
         public final String phaseBadge;
+        public final String phaseKey;
         public final String discreetText;
         public final String dashHeader;
         public final String dashPeriodLine;
@@ -235,6 +236,7 @@ public class ClueWidgetBridge {
                 String compactTitle,
                 String compactSubtitle,
                 String phaseBadge,
+                String phaseKey,
                 String discreetText,
                 String dashHeader,
                 String dashPeriodLine,
@@ -253,6 +255,7 @@ public class ClueWidgetBridge {
             this.compactTitle = compactTitle;
             this.compactSubtitle = compactSubtitle;
             this.phaseBadge = phaseBadge;
+            this.phaseKey = phaseKey;
             this.discreetText = discreetText;
             this.dashHeader = dashHeader;
             this.dashPeriodLine = dashPeriodLine;
@@ -279,11 +282,12 @@ public class ClueWidgetBridge {
                         "Clue",
                         "Open Clue once to sync",
                         "",
+                        "none",
                         "--",
-                        "Clue Dashboard",
+                        "Clue",
+                        "Not synced",
+                        "--",
                         "Open Clue once to sync",
-                        "--",
-                        "",
                         1, 28, 5, 0, 0, 0, 0, 0, false
                 );
             }
@@ -341,6 +345,7 @@ public class ClueWidgetBridge {
             String fertileSummary = findFertileSummary(phases, today);
 
             String title;
+            String dashHeader;
             String discreet;
             String periodLine;
             if (activePeriodPhase != null) {
@@ -350,6 +355,7 @@ public class ClueWidgetBridge {
                 title = left > 0
                         ? "Period Day " + pDay + " \u00B7 " + left + "d left"
                         : "Period Day " + pDay;
+                dashHeader = "Period Day " + pDay;
                 discreet = "P" + pDay;
                 periodLine = "Day " + pDay + " of " + totalDays;
             } else if (phases.isEmpty() && cycleDay <= periodLen) {
@@ -357,44 +363,45 @@ public class ClueWidgetBridge {
                 title = left > 0
                         ? "Period Day " + cycleDay + " \u00B7 " + left + "d left"
                         : "Period Day " + cycleDay;
+                dashHeader = "Period Day " + cycleDay;
                 discreet = "P" + cycleDay;
                 periodLine = "Day " + cycleDay + " of " + periodLen;
             } else if (daysUntil > 0) {
-                title = "Cycle Day " + cycleDay + " \u00B7 Period in " + daysUntil + "d";
+                title = "Period in " + daysUntil + (daysUntil == 1 ? " day" : " days");
+                dashHeader = title;
                 discreet = "D" + cycleDay + " \u00B7 -" + daysUntil + "d";
-                periodLine = "In " + daysUntil + "d \u00B7 " + nextPeriod.format(SHORT_DATE);
+                periodLine = nextPeriod.format(SHORT_DATE) + " \u00B7 " + daysUntil + "d";
             } else if (daysUntil == 0) {
-                title = "Cycle Day " + cycleDay + " \u00B7 Period expected today";
+                title = "Period expected today";
+                dashHeader = title;
                 discreet = "D" + cycleDay + " \u00B7 0d";
                 periodLine = "Expected today";
             } else {
                 long late = -daysUntil;
-                title = "Cycle Day " + cycleDay + " \u00B7 " + late + "d late";
+                title = "Period " + late + "d late";
+                dashHeader = title;
                 discreet = "D" + cycleDay + " \u00B7 +" + late + "d";
                 periodLine = late + "d late";
             }
 
             String preds = formatMatchingPredictions(prefs.getString(KEY_PREDICTIONS, null), cycleDay);
-            String avgLine = (storedCycleLen > 0 || lastCycleLen > 0)
-                    ? "Avg " + cycleLen + "d cycle \u00B7 " + periodLen + "d period"
-                    : periodLen + "d period";
             String shortAvgLine = (storedCycleLen > 0 || lastCycleLen > 0)
-                    ? cycleLen + "d avg \u00B7 " + periodLen + "d period"
+                    ? cycleLen + "d cycle \u00B7 " + periodLen + "d"
                     : periodLen + "d period";
 
             String subtitle;
             if (preds != null) {
-                subtitle = "Predicted: " + preds;
-            } else if (activePhase != null) {
-                subtitle = activePhase + " \u00B7 " + avgLine;
+                subtitle = "Day " + cycleDay + " of " + cycleLen + " \u00B7 " + preds;
             } else {
-                subtitle = avgLine;
+                subtitle = "Cycle Day " + cycleDay + " of " + cycleLen;
             }
 
-            String badge = activePhase != null ? activePhase : ("D" + cycleDay);
-            String dashHeader = "Cycle Day " + cycleDay;
+            String badge = activePhase != null ? activePhase : "";
+            String phaseKey = resolvePhaseKey(activePhase, activePeriodPhase != null || (phases.isEmpty() && cycleDay <= periodLen));
             String dashFertile = fertileSummary != null ? fertileSummary : shortAvgLine;
-            String dashFooter = preds != null ? "Predicted today: " + preds : avgLine;
+            String dashFooter = preds != null
+                    ? "Predicted: " + preds
+                    : "Cycle Day " + cycleDay + " of " + cycleLen;
 
             // Compute 1-based cycle day ranges for Cycle Ring & Timeline Bar graphs.
             int graphPeriodLen = periodLen;
@@ -429,14 +436,24 @@ public class ClueWidgetBridge {
             }
 
             return new Snapshot(
-                    title, subtitle, badge, discreet, dashHeader, periodLine, dashFertile, dashFooter,
+                    title, subtitle, badge, phaseKey, discreet, dashHeader, periodLine, dashFertile, dashFooter,
                     cycleDay, cycleLen, graphPeriodLen,
                     fertileStartDay, fertileEndDay, ovulationDay, pmsStartDay, pmsEndDay, true
             );
         } catch (Throwable t) {
-            return new Snapshot("Clue", "Tap to open", "", "--", "Clue", "Tap to open", "", "",
+            return new Snapshot("Clue", "Tap to open", "", "none", "--", "Clue", "Tap to open", "--", "",
                     1, 28, 5, 0, 0, 0, 0, 0, false);
         }
+    }
+
+    private static String resolvePhaseKey(String activePhase, boolean inPeriod) {
+        if (inPeriod) return "period";
+        if (activePhase == null || activePhase.isEmpty()) return "none";
+        String lower = activePhase.toLowerCase(Locale.US);
+        if (lower.contains("period")) return "period";
+        if (lower.contains("fertile") || lower.contains("ovul")) return "fertile";
+        if (lower.contains("pms")) return "pms";
+        return "none";
     }
 
     private static List<PhaseEntry> parsePhases(String raw) {

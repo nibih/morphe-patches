@@ -5,12 +5,14 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 
 /**
- * Compact 2x1 / 4x1 home-screen widget displaying cycle day, next period countdown,
- * and today's predicted symptoms (when available).
+ * Full-width sleek home-screen widget displaying cycle ring, primary countdown,
+ * secondary cycle/prediction line, phase-colored badge, and edge-to-edge timeline strip.
  */
 @SuppressWarnings("unused")
 public class ClueCompactWidgetProvider extends AppWidgetProvider {
@@ -18,6 +20,16 @@ public class ClueCompactWidgetProvider extends AppWidgetProvider {
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
         updateWidgets(context, appWidgetManager, appWidgetIds);
+    }
+
+    @Override
+    public void onAppWidgetOptionsChanged(
+            Context context,
+            AppWidgetManager appWidgetManager,
+            int appWidgetId,
+            Bundle newOptions
+    ) {
+        updateWidgets(context, appWidgetManager, new int[]{appWidgetId});
     }
 
     public static void updateAll(Context context) {
@@ -44,19 +56,49 @@ public class ClueCompactWidgetProvider extends AppWidgetProvider {
 
         ClueWidgetBridge.Snapshot snap = ClueWidgetBridge.computeSnapshot(context);
         String theme = ClueWidgetBridge.readTheme(context);
-        Bitmap ringBmp = ringId != 0 ? ClueWidgetGraphs.renderCycleRing(snap, theme, 128, false) : null;
-        Bitmap barBmp = barId != 0 ? ClueWidgetGraphs.renderTimelineBar(snap, theme, 420, 18) : null;
+        float density = context.getResources().getDisplayMetrics().density;
+        int ringPx = Math.max(120, Math.min(200, Math.round(48f * density)));
+        Bitmap ringBmp = ringId != 0 ? ClueWidgetGraphs.renderCycleRing(snap, theme, ringPx, false) : null;
+
+        int badgeBgRes = context.getResources().getIdentifier(
+                ClueWidgetGraphs.phaseBadgeDrawableName(snap.phaseKey), "drawable", pkg);
+        int badgeColor = ClueWidgetGraphs.phaseAccentColor(theme, snap.phaseKey);
 
         for (int id : ids) {
+            Bundle opts = mgr.getAppWidgetOptions(id);
+            int widthDp = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300) : 300;
+            int heightDp = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 72) : 72;
+            if (widthDp <= 0) widthDp = 300;
+            if (heightDp <= 0) heightDp = 72;
+
+            // Match the bar bitmap aspect ratio to the exact inner width of the card (28dp horizontal padding).
+            float barWidthDp = Math.max(widthDp - 28f, 140f);
+            float barHeightDp = heightDp >= 96 ? 18f : 14f;
+            float scale = Math.min(density, 720f / barWidthDp);
+            int barW = Math.max(220, Math.round(barWidthDp * scale));
+            int barH = Math.max(22, Math.round(barHeightDp * scale));
+            Bitmap barBmp = barId != 0 ? ClueWidgetGraphs.renderTimelineBar(snap, theme, barW, barH) : null;
+
             RemoteViews views = new RemoteViews(pkg, layoutId);
             if (ringId != 0 && ringBmp != null) views.setImageViewBitmap(ringId, ringBmp);
             if (barId != 0 && barBmp != null) views.setImageViewBitmap(barId, barBmp);
-            if (titleId != 0) views.setTextViewText(titleId, snap.compactTitle);
-            if (subtitleId != 0) views.setTextViewText(subtitleId, snap.compactSubtitle);
+
+            float titleSp = widthDp >= 340 ? 16f : (widthDp < 240 ? 13.5f : 15f);
+            float subSp = widthDp >= 340 ? 12.5f : 11.5f;
+            if (titleId != 0) {
+                views.setTextViewText(titleId, snap.compactTitle);
+                views.setTextViewTextSize(titleId, TypedValue.COMPLEX_UNIT_SP, titleSp);
+            }
+            if (subtitleId != 0) {
+                views.setTextViewText(subtitleId, snap.compactSubtitle);
+                views.setTextViewTextSize(subtitleId, TypedValue.COMPLEX_UNIT_SP, subSp);
+            }
             if (badgeId != 0) {
                 if (snap.phaseBadge != null && !snap.phaseBadge.isEmpty()) {
                     views.setViewVisibility(badgeId, View.VISIBLE);
                     views.setTextViewText(badgeId, snap.phaseBadge);
+                    if (badgeBgRes != 0) views.setInt(badgeId, "setBackgroundResource", badgeBgRes);
+                    views.setTextColor(badgeId, badgeColor);
                 } else {
                     views.setViewVisibility(badgeId, View.GONE);
                 }
