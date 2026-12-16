@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
+import android.view.View;
 import android.widget.RemoteViews;
 
 /**
@@ -34,6 +35,7 @@ public class ClueDashboardWidgetProvider extends AppWidgetProvider {
         int layoutId = context.getResources().getIdentifier("clue_dashboard_widget", "layout", pkg);
         int rootId = context.getResources().getIdentifier("clue_dash_root", "id", pkg);
         int headerId = context.getResources().getIdentifier("clue_dash_header", "id", pkg);
+        int badgeId = context.getResources().getIdentifier("clue_dash_badge", "id", pkg);
         int periodId = context.getResources().getIdentifier("clue_dash_period", "id", pkg);
         int fertileId = context.getResources().getIdentifier("clue_dash_fertile", "id", pkg);
         int footerId = context.getResources().getIdentifier("clue_dash_footer", "id", pkg);
@@ -43,6 +45,14 @@ public class ClueDashboardWidgetProvider extends AppWidgetProvider {
         for (int id : ids) {
             RemoteViews views = new RemoteViews(pkg, layoutId);
             if (headerId != 0) views.setTextViewText(headerId, snap.dashHeader);
+            if (badgeId != 0) {
+                if (snap.phaseBadge != null && !snap.phaseBadge.isEmpty()) {
+                    views.setViewVisibility(badgeId, View.VISIBLE);
+                    views.setTextViewText(badgeId, snap.phaseBadge);
+                } else {
+                    views.setViewVisibility(badgeId, View.GONE);
+                }
+            }
             if (periodId != 0) views.setTextViewText(periodId, snap.dashPeriodLine);
             if (fertileId != 0) views.setTextViewText(fertileId, snap.dashFertileLine);
             if (footerId != 0) views.setTextViewText(footerId, snap.dashFooterLine);

@@ -61,15 +61,21 @@ private data class WidgetPalette(
     val titleColor: String,
     val subtitleColor: String,
     val bodyColor: String,
+    val mutedColor: String,
+    val badgeBg: String,
+    val badgeTextColor: String,
 )
 
 private fun paletteFor(theme: String): WidgetPalette = when (theme) {
     "light" -> WidgetPalette(
-        bgSolid = "#F2FFFFFF",
+        bgSolid = "#F5FFFFFF",
         bgStroke = "#22000000",
         titleColor = "#FF1A1A24",
         subtitleColor = "#FFD81B60",
-        bodyColor = "#CC1A1A24",
+        bodyColor = "#DE1A1A24",
+        mutedColor = "#8A1A1A24",
+        badgeBg = "#1FD81B60",
+        badgeTextColor = "#FFD81B60",
     )
     "transparent" -> WidgetPalette(
         bgSolid = "#00000000",
@@ -77,20 +83,29 @@ private fun paletteFor(theme: String): WidgetPalette = when (theme) {
         titleColor = "#FFFFFFFF",
         subtitleColor = "#E6FF8AB3",
         bodyColor = "#E6FFFFFF",
+        mutedColor = "#B3FFFFFF",
+        badgeBg = "#33FF8AB3",
+        badgeTextColor = "#FFFFFFFF",
     )
     "material_you" -> WidgetPalette(
         bgSolid = "@android:color/system_neutral1_900",
         bgStroke = "@android:color/system_accent1_500",
         titleColor = "@android:color/system_neutral1_50",
         subtitleColor = "@android:color/system_accent1_200",
-        bodyColor = "@android:color/system_neutral2_200",
+        bodyColor = "@android:color/system_neutral2_100",
+        mutedColor = "@android:color/system_neutral2_300",
+        badgeBg = "@android:color/system_accent1_700",
+        badgeTextColor = "@android:color/system_accent1_50",
     )
     else -> WidgetPalette(
-        bgSolid = "#E61A1A24",
-        bgStroke = "#33FFFFFF",
+        bgSolid = "#EB1A1A24",
+        bgStroke = "#2EFFFFFF",
         titleColor = "#FFFFFFFF",
-        subtitleColor = "#CCFF8AB3",
-        bodyColor = "#D9FFFFFF",
+        subtitleColor = "#FF93B8",
+        bodyColor = "#EBFFFFFF",
+        mutedColor = "#99FFFFFF",
+        badgeBg = "#33FF8AB3",
+        badgeTextColor = "#FFFFB8D2",
     )
 }
 
@@ -103,6 +118,14 @@ private fun buildWidgetBgXml(p: WidgetPalette) = """<?xml version="1.0" encoding
 </shape>
 """
 
+private fun buildWidgetBadgeBgXml(p: WidgetPalette) = """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="${p.badgeBg}" />
+    <corners android:radius="12dp" />
+</shape>
+"""
+
 private fun buildCompactLayoutXml(p: WidgetPalette) = """<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/clue_compact_root"
@@ -110,41 +133,67 @@ private fun buildCompactLayoutXml(p: WidgetPalette) = """<?xml version="1.0" enc
     android:layout_height="match_parent"
     android:background="@drawable/clue_better_widget_bg"
     android:gravity="center_vertical"
-    android:orientation="vertical"
+    android:orientation="horizontal"
     android:paddingLeft="16dp"
     android:paddingTop="10dp"
     android:paddingRight="16dp"
     android:paddingBottom="10dp">
 
-    <TextView
-        android:id="@+id/clue_compact_title"
-        android:layout_width="match_parent"
+    <LinearLayout
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:shadowColor="#66000000"
-        android:shadowDy="1"
-        android:shadowRadius="2"
-        android:text="Clue"
-        android:textColor="${p.titleColor}"
-        android:textSize="14sp"
-        android:textStyle="bold" />
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:paddingRight="10dp">
+
+        <TextView
+            android:id="@+id/clue_compact_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:shadowColor="#66000000"
+            android:shadowDy="1"
+            android:shadowRadius="2"
+            android:text="Clue"
+            android:textColor="${p.titleColor}"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/clue_compact_subtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:shadowColor="#66000000"
+            android:shadowDy="1"
+            android:shadowRadius="2"
+            android:text="Open Clue once to sync"
+            android:textColor="${p.subtitleColor}"
+            android:textSize="12sp" />
+    </LinearLayout>
 
     <TextView
-        android:id="@+id/clue_compact_subtitle"
-        android:layout_width="match_parent"
+        android:id="@+id/clue_compact_badge"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
+        android:background="@drawable/clue_better_widget_badge_bg"
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:maxLines="1"
-        android:shadowColor="#66000000"
-        android:shadowDy="1"
-        android:shadowRadius="2"
-        android:text="Open Clue once to sync"
-        android:textColor="${p.subtitleColor}"
-        android:textSize="12sp" />
+        android:paddingLeft="10dp"
+        android:paddingTop="4dp"
+        android:paddingRight="10dp"
+        android:paddingBottom="4dp"
+        android:text=""
+        android:textColor="${p.badgeTextColor}"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 </LinearLayout>
 """
 
@@ -187,60 +236,134 @@ private fun buildDashboardLayoutXml(p: WidgetPalette) = """<?xml version="1.0" e
     android:gravity="center_vertical"
     android:orientation="vertical"
     android:paddingLeft="16dp"
-    android:paddingTop="12dp"
+    android:paddingTop="14dp"
     android:paddingRight="16dp"
-    android:paddingBottom="12dp">
+    android:paddingBottom="14dp">
 
-    <TextView
-        android:id="@+id/clue_dash_header"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:shadowColor="#66000000"
-        android:shadowDy="1"
-        android:shadowRadius="2"
-        android:text="Clue Dashboard"
-        android:textColor="${p.titleColor}"
-        android:textSize="15sp"
-        android:textStyle="bold" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-    <TextView
-        android:id="@+id/clue_dash_period"
+        <TextView
+            android:id="@+id/clue_dash_header"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:paddingRight="8dp"
+            android:shadowColor="#66000000"
+            android:shadowDy="1"
+            android:shadowRadius="2"
+            android:text="Clue Dashboard"
+            android:textColor="${p.titleColor}"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/clue_dash_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/clue_better_widget_badge_bg"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:paddingLeft="10dp"
+            android:paddingTop="4dp"
+            android:paddingRight="10dp"
+            android:paddingBottom="4dp"
+            android:text=""
+            android:textColor="${p.badgeTextColor}"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
-        android:ellipsize="end"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:shadowColor="#66000000"
-        android:shadowDy="1"
-        android:shadowRadius="2"
-        android:text="Open Clue once to sync"
-        android:textColor="${p.bodyColor}"
-        android:textSize="13sp" />
+        android:layout_marginTop="10dp"
+        android:orientation="horizontal">
 
-    <TextView
-        android:id="@+id/clue_dash_fertile"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
-        android:ellipsize="end"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:shadowColor="#66000000"
-        android:shadowDy="1"
-        android:shadowRadius="2"
-        android:text=""
-        android:textColor="${p.bodyColor}"
-        android:textSize="12sp" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingRight="8dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="NEXT PERIOD"
+                android:textColor="${p.mutedColor}"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/clue_dash_period"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:shadowColor="#66000000"
+                android:shadowDy="1"
+                android:shadowRadius="2"
+                android:text="Open Clue once to sync"
+                android:textColor="${p.bodyColor}"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingLeft="8dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="CYCLE &amp; FERTILITY"
+                android:textColor="${p.mutedColor}"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/clue_dash_fertile"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:shadowColor="#66000000"
+                android:shadowDy="1"
+                android:shadowRadius="2"
+                android:text="--"
+                android:textColor="${p.bodyColor}"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
 
     <TextView
         android:id="@+id/clue_dash_footer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
+        android:layout_marginTop="10dp"
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:maxLines="1"
@@ -259,10 +382,10 @@ private const val COMPACT_WIDGET_INFO_XML = """<?xml version="1.0" encoding="utf
     android:minHeight="64dp"
     android:minResizeHeight="56dp"
     android:minResizeWidth="180dp"
-    android:minWidth="250dp"
+    android:minWidth="300dp"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="1"
-    android:targetCellWidth="4"
+    android:targetCellWidth="5"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />
 """
@@ -270,13 +393,13 @@ private const val COMPACT_WIDGET_INFO_XML = """<?xml version="1.0" encoding="utf
 private const val DISCREET_WIDGET_INFO_XML = """<?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:initialLayout="@layout/clue_discreet_widget"
-    android:minHeight="56dp"
-    android:minResizeHeight="48dp"
+    android:minHeight="52dp"
+    android:minResizeHeight="44dp"
     android:minResizeWidth="110dp"
-    android:minWidth="140dp"
+    android:minWidth="250dp"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="1"
-    android:targetCellWidth="2"
+    android:targetCellWidth="4"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />
 """
@@ -284,13 +407,13 @@ private const val DISCREET_WIDGET_INFO_XML = """<?xml version="1.0" encoding="ut
 private const val DASHBOARD_WIDGET_INFO_XML = """<?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:initialLayout="@layout/clue_dashboard_widget"
-    android:minHeight="150dp"
+    android:minHeight="144dp"
     android:minResizeHeight="110dp"
     android:minResizeWidth="220dp"
-    android:minWidth="250dp"
+    android:minWidth="300dp"
     android:resizeMode="horizontal|vertical"
-    android:targetCellHeight="3"
-    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:targetCellWidth="5"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />
 """
@@ -328,7 +451,7 @@ val clueBetterWidgetsPatch = bytecodePatch(
             execute {
                 val palette = paletteFor(widgetTheme ?: "dark")
 
-                // 1. Unlock larger resizing on Clue's built-in widgets without shrinking minimums.
+                // 1. Make Clue's built-in widgets fill width and resize freely (stock is 2x2 / 110dp).
                 listOf(
                     "res/xml/cycleview_app_widget_info.xml",
                     "res/xml/tracking_app_widget_info.xml",
@@ -337,6 +460,12 @@ val clueBetterWidgetsPatch = bytecodePatch(
                         document(xmlPath).use { doc ->
                             val provider = doc.getElementsByTagName("appwidget-provider").item(0) as? Element
                                 ?: return@use
+                            provider.setAttribute("android:minWidth", "280dp")
+                            provider.setAttribute("android:minHeight", "130dp")
+                            provider.setAttribute("android:targetCellWidth", "4")
+                            provider.setAttribute("android:targetCellHeight", "2")
+                            provider.setAttribute("android:minResizeWidth", "110dp")
+                            provider.setAttribute("android:minResizeHeight", "110dp")
                             provider.setAttribute("android:resizeMode", "horizontal|vertical")
                             provider.removeAttribute("android:maxResizeWidth")
                             provider.removeAttribute("android:maxResizeHeight")
@@ -344,10 +473,11 @@ val clueBetterWidgetsPatch = bytecodePatch(
                     }
                 }
 
-                // 2. Write custom widget drawable, layouts, and provider info XMLs.
+                // 2. Write custom widget drawables, layouts, and provider info XMLs.
                 val resDir = this["res", false]
                 mapOf(
                     "drawable/clue_better_widget_bg.xml" to buildWidgetBgXml(palette),
+                    "drawable/clue_better_widget_badge_bg.xml" to buildWidgetBadgeBgXml(palette),
                     "layout/clue_compact_widget.xml" to buildCompactLayoutXml(palette),
                     "layout/clue_discreet_widget.xml" to buildDiscreetLayoutXml(palette),
                     "layout/clue_dashboard_widget.xml" to buildDashboardLayoutXml(palette),
