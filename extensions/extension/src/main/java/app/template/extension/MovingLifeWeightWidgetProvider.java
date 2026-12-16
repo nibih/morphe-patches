@@ -43,6 +43,7 @@ public class MovingLifeWeightWidgetProvider extends AppWidgetProvider {
     }
 
     private static void updateWidgets(Context context, AppWidgetManager mgr, int[] ids) {
+        MovingLifeWidgetBridge.bootstrapFromLocalDb(context);
         String pkg = context.getPackageName();
         int layoutId = context.getResources().getIdentifier("ml_weight_widget", "layout", pkg);
         int rootId = context.getResources().getIdentifier("ml_widget_root", "id", pkg);

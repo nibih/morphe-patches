@@ -320,7 +320,113 @@ public class MovingLifeAccuracyBridge {
                     newFfmKg, comp[0], 0f, age, sex, actLevel, normFfmi, ci, vfal, exactBmi, bodyAge
             );
 
+            // Capture 8-electrode historical segments & multi-point weight history for Fitness Lab.
+            MovingLifeWidgetBridge.recordHistorySample(tsSec, weightKg);
+            float hLArmM = invokeFloatGetter(sWeightObj, "getMuscleWeightLeftArm", 0f);
+            float hRArmM = invokeFloatGetter(sWeightObj, "getMuscleWeightRightArm", 0f);
+            float hLLegM = invokeFloatGetter(sWeightObj, "getMuscleWeightLeftLeg", 0f);
+            float hRLegM = invokeFloatGetter(sWeightObj, "getMuscleWeightRightLeg", 0f);
+            float hTrunkM = invokeFloatGetter(sWeightObj, "getMuscleWeightTrunk", 0f);
+            if (hLArmM > 0.1f || hTrunkM > 1f) {
+                MovingLifeWidgetBridge.recordSegments(
+                        tsSec,
+                        hLArmM, hRArmM, hLLegM, hRLegM, hTrunkM,
+                        invokeFloatGetter(sWeightObj, "getFatWeightLeftArm", 0f),
+                        invokeFloatGetter(sWeightObj, "getFatWeightRightArm", 0f),
+                        invokeFloatGetter(sWeightObj, "getFatWeightLeftLeg", 0f),
+                        invokeFloatGetter(sWeightObj, "getFatWeightRightLeg", 0f),
+                        invokeFloatGetter(sWeightObj, "getFatWeightTrunk", 0f)
+                );
+            }
+
             MovingLifeWidgetBridge.seedIfEmpty(weightKg, round1(newFatRate), muscleRate, exactBmi, bmrInt);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Publishes full clinical metrics & 6 body ages directly from a raw SWEIGHT SQLite row
+     * on first app launch so Fitness Lab and widgets are populated immediately.
+     */
+    public static void publishFromDbRow(
+            long tsSec,
+            float weightKg,
+            float rawFatRate,
+            float rawWaterPct,
+            float rawMusclePct,
+            float rawBone,
+            float rawBmr,
+            float rawAmr,
+            int heightCmInt,
+            int age,
+            int sex,
+            int actLevel,
+            double res50
+    ) {
+        if (weightKg <= 5f || weightKg > 400f || heightCmInt <= 50 || heightCmInt > 260) return;
+        try {
+            int overrideAct = parseActivityLevelOverride(readActivityLevel());
+            if (overrideAct >= 0) actLevel = overrideAct;
+            float heightCm = (float) heightCmInt;
+            float heightM = heightCm / 100f;
+            float exactBmi = round1(weightKg / (heightM * heightM));
+
+            float fatRate = (rawFatRate > 1f && rawFatRate < 75f)
+                    ? rawFatRate
+                    : clamp((1.20f * exactBmi) + (0.23f * age) - (10.8f * (sex == 1 ? 1f : 0f)) - 5.4f, 6f, 55f);
+            float ffmKg = Math.max(weightKg * (1f - fatRate / 100f), 5f);
+
+            int bmrInt;
+            String formula = readBmrFormula();
+            if ("vendor".equals(formula) && rawBmr >= 700f) {
+                bmrInt = Math.round(rawBmr);
+            } else if ("mifflin".equals(formula)) {
+                double b = (10.0 * weightKg) + (6.25 * heightCm) - (5.0 * age) + (sex == 1 ? 5.0 : -161.0);
+                bmrInt = Math.max(700, Math.min(4500, (int) Math.round(b)));
+            } else if ("cunningham".equals(formula)) {
+                bmrInt = Math.max(700, Math.min(4500, (int) Math.round(500.0 + 22.0 * ffmKg)));
+            } else {
+                bmrInt = Math.max(700, Math.min(4500, (int) Math.round(370.0 + 21.6 * ffmKg)));
+            }
+            int amrInt = Math.max(bmrInt, Math.min(7000, (int) Math.round(bmrInt * activityMultiplier(actLevel))));
+
+            float boneKg = (rawBone > 0.8f && rawBone < 8f) ? rawBone
+                    : (rawBone > 0.5f && rawBone <= 12f ? (weightKg * rawBone / 100f) : defaultBoneKg(ffmKg, sex));
+            float waterKg = rawWaterPct > 15f ? (weightKg * rawWaterPct / 100f) : (ffmKg * 0.732f);
+            float[] comp = conserveFourCompartment(weightKg, ffmKg, waterKg, boneKg, sex);
+            float finalWaterPct = round1((comp[0] / weightKg) * 100f);
+            float finalBonePct = round1((comp[1] / weightKg) * 100f);
+            float finalProteinPct = round1((comp[2] / weightKg) * 100f);
+
+            float normFfmi = computeNormFfmi(ffmKg, heightM);
+            float smi = round2((ffmKg * 0.45f) / (heightM * heightM));
+            float bsa = computeMostellerBsa(heightCm, weightKg);
+            float ci = computeSolidCardiacIndex(0f, bsa, age, sex);
+            int vfal = Math.max(1, Math.min(25, Math.round(Math.max(1f, (exactBmi - 16f) * 0.9f))));
+
+            int metaAge = computeMetabolicAge(age, bmrInt, ffmKg, sex);
+            int boneAge = computeBoneAge(age, comp[1], ffmKg, sex);
+            int muscleAge = computeMuscleAge(age, normFfmi, sex);
+            int bodyScore = computeBodyScore(fatRate, normFfmi, vfal, finalWaterPct, exactBmi, sex);
+            int bodyAge = computeBodyAge(age, metaAge, muscleAge, fatRate, vfal, sex);
+
+            int hrMax = (int) Math.round(208.0 - 0.7 * Math.max(10, Math.min(95, age)));
+            int hrLow = (int) Math.round(hrMax * 0.60);
+            int hrHigh = (int) Math.round(hrMax * 0.70);
+
+            MovingLifeWidgetBridge.recordInsights(
+                    tsSec, age, metaAge, boneAge, muscleAge, bodyScore,
+                    normFfmi, smi, ci, bsa, hrLow, hrHigh,
+                    finalWaterPct, finalProteinPct, finalBonePct, round2(ffmKg), amrInt
+            );
+
+            float muscleKgEst = rawMusclePct > 5f ? (weightKg * rawMusclePct / 100f) : (ffmKg * 0.78f);
+            publishExtendedComparisons(
+                    tsSec, null, false, weightKg, fatRate, muscleKgEst,
+                    ffmKg, comp[0], 0f, age, sex, actLevel, normFfmi, ci, vfal, exactBmi, bodyAge
+            );
+            MovingLifeWidgetBridge.seedIfEmpty(weightKg, round1(fatRate),
+                    rawMusclePct > 5f ? rawMusclePct : round1((muscleKgEst / weightKg) * 100f), exactBmi, bmrInt);
         } catch (Throwable ignored) {
         }
     }
@@ -433,6 +539,22 @@ public class MovingLifeAccuracyBridge {
                 nowSec, resObj, isEight, weightKg, fatRate, muscleKg,
                 ffmKg, waterKg, ecwKg, age, sex, actLevel, normFfmi, ci, vfal, exactBmi, bodyAge
         );
+        MovingLifeWidgetBridge.recordHistorySample(nowSec, weightKg);
+        if (isEight) {
+            MovingLifeWidgetBridge.recordSegments(
+                    nowSec,
+                    getFloatField(resObj, "bhMuscleKgLeftArm", 0f),
+                    getFloatField(resObj, "bhMuscleKgRightArm", 0f),
+                    getFloatField(resObj, "bhMuscleKgLeftLeg", 0f),
+                    getFloatField(resObj, "bhMuscleKgRightLeg", 0f),
+                    getFloatField(resObj, "bhMuscleKgTrunk", 0f),
+                    getFloatField(resObj, "bhBodyFatKgLeftArm", 0f),
+                    getFloatField(resObj, "bhBodyFatKgRightArm", 0f),
+                    getFloatField(resObj, "bhBodyFatKgLeftLeg", 0f),
+                    getFloatField(resObj, "bhBodyFatKgRightLeg", 0f),
+                    getFloatField(resObj, "bhBodyFatKgTrunk", 0f)
+            );
+        }
     }
 
     private static void publishExtendedComparisons(

@@ -5,12 +5,17 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.os.Build;
 
+import org.json.JSONObject;
+
+import java.io.File;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -68,6 +73,9 @@ public class MovingLifeWidgetBridge {
     private static final String KEY_PLAN_F_TARGET = "plan_f_target";
     private static final String KEY_PLAN_START_SEC = "plan_start_sec";
     private static final String KEY_PLAN_END_SEC = "plan_end_sec";
+    private static final String KEY_TS_HISTORY = "weight_ts_history";
+    private static final String KEY_SEG_TS = "seg_latest_ts";
+    private static final String KEY_SEG_DATA = "seg_data_csv";
 
     private static final DateTimeFormatter SHORT_DATE = DateTimeFormatter.ofPattern("MMM d", Locale.US);
     private static volatile Context appContext;
@@ -88,6 +96,140 @@ public class MovingLifeWidgetBridge {
         }
     }
 
+    /**
+     * Immediately bootstraps the last 30 weigh-ins, latest clinical metrics, and active plan
+     * directly from MovingLife's local GreenDAO SQLite databases (read-only), so Fitness Lab
+     * and widgets are 100% populated on first launch with zero waiting or manual syncing.
+     */
+    public static void bootstrapFromLocalDb(Context context) {
+        if (context == null) return;
+        init(context);
+        try {
+            String[] dbNames = context.databaseList();
+            if (dbNames == null) return;
+            for (String dbName : dbNames) {
+                if (dbName == null || dbName.endsWith("-journal") || dbName.endsWith("-wal") || dbName.endsWith("-shm")) {
+                    continue;
+                }
+                File dbFile = context.getDatabasePath(dbName);
+                if (dbFile == null || !dbFile.isFile() || !dbFile.canRead()) continue;
+                SQLiteDatabase db = null;
+                try {
+                    db = SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
+                    if (hasTable(db, "SWEIGHT")) {
+                        loadWeightsFromDb(db);
+                    }
+                    if (hasTable(db, "SUSER_PLAN")) {
+                        loadActivePlanFromDb(db);
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    if (db != null) {
+                        try {
+                            db.close();
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean hasTable(SQLiteDatabase db, String tableName) {
+        Cursor c = null;
+        try {
+            c = db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name=?", new String[]{tableName});
+            return c != null && c.moveToFirst();
+        } catch (Throwable ignored) {
+            return false;
+        } finally {
+            if (c != null) try { c.close(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void loadWeightsFromDb(SQLiteDatabase db) {
+        Cursor c = null;
+        try {
+            c = db.rawQuery(
+                    "SELECT TIMESTAMP, WEIGHT, FAT, MOISTURE, MUSCLE, BONE, BMR, AMR, EXTEND_DATA, LF_RF_IMPEDANCE " +
+                            "FROM SWEIGHT WHERE WEIGHT > 5 ORDER BY TIMESTAMP DESC LIMIT 30",
+                    null
+            );
+            if (c == null) return;
+            boolean firstRow = true;
+            while (c.moveToNext()) {
+                long rawTs = c.getLong(0);
+                long tsSec = rawTs > 1_000_000_000_000L ? (rawTs / 1000L) : rawTs;
+                float weight = c.getFloat(1);
+                if (weight <= 5f || weight > 400f) continue;
+                recordHistorySample(tsSec, weight);
+                if (firstRow) {
+                    firstRow = false;
+                    float fat = c.getFloat(2);
+                    float moisture = c.getFloat(3);
+                    float muscle = c.getFloat(4);
+                    float bone = c.getFloat(5);
+                    float bmr = c.getFloat(6);
+                    float amr = c.getFloat(7);
+                    String extJson = c.getString(8);
+                    double imp = c.getDouble(9);
+
+                    int heightCm = 170;
+                    int age = 28;
+                    int sex = 1;
+                    int activity = 1;
+                    if (extJson != null && !extJson.isEmpty()) {
+                        try {
+                            JSONObject j = new JSONObject(extJson);
+                            int h = j.optInt("height", 0);
+                            if (h > 50 && h <= 260) heightCm = h;
+                            int a = j.optInt("age", 0);
+                            if (a >= 10 && a <= 100) age = a;
+                            if (j.has("sex")) sex = j.optInt("sex", 1);
+                            if (j.has("activity")) activity = j.optInt("activity", 1);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    MovingLifeAccuracyBridge.publishFromDbRow(
+                            tsSec, weight, fat, moisture, muscle, bone, bmr, amr,
+                            heightCm, age, sex, activity, imp
+                    );
+                }
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (c != null) try { c.close(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void loadActivePlanFromDb(SQLiteDatabase db) {
+        Cursor c = null;
+        try {
+            c = db.rawQuery(
+                    "SELECT WEIGHT_START, WEIGHT_TARGET, FAT_START, FAT_TARGET, START_TIME, END_TIME " +
+                            "FROM SUSER_PLAN WHERE COMPLETED = 0 ORDER BY UPDATE_TIME DESC LIMIT 1",
+                    null
+            );
+            if (c != null && c.moveToFirst()) {
+                float wStart = c.getFloat(0);
+                float wTarget = c.getFloat(1);
+                float fStart = c.getFloat(2);
+                float fTarget = c.getFloat(3);
+                long startSec = c.getLong(4);
+                long endSec = c.getLong(5);
+                if (startSec > 1_000_000_000_000L) startSec /= 1000L;
+                if (endSec > 1_000_000_000_000L) endSec /= 1000L;
+                if (wTarget > 10f || fTarget > 2f) {
+                    saveActivePlanPrefs(wStart, wTarget, fStart, fTarget, startSec, endSec);
+                }
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (c != null) try { c.close(); } catch (Throwable ignored) {}
+        }
+    }
+
     public static long getFirstPatchTimestampSec() {
         return firstPatchTsSec;
     }
@@ -97,10 +239,127 @@ public class MovingLifeWidgetBridge {
         if (ctx == null || weightKg <= 5f || weightKg > 400f) return;
         try {
             SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            if (prefs.getFloat(KEY_WEIGHT, 0f) > 0f) return;
-            recordMeasurement(weightKg, fatPct, musclePct, bmi, bmr);
+            if (prefs.getFloat(KEY_WEIGHT, 0f) > 0f && prefs.getFloat(KEY_FAT, 0f) > 0f) return;
+            SharedPreferences.Editor ed = prefs.edit();
+            if (prefs.getFloat(KEY_WEIGHT, 0f) <= 0f) ed.putFloat(KEY_WEIGHT, weightKg);
+            if (fatPct > 0f) ed.putFloat(KEY_FAT, fatPct);
+            if (musclePct > 0f) ed.putFloat(KEY_MUSCLE, musclePct);
+            if (bmi > 0f) ed.putFloat(KEY_BMI, bmi);
+            if (bmr > 0) ed.putInt(KEY_BMR, bmr);
+            if (prefs.getString(KEY_DATE, null) == null) ed.putString(KEY_DATE, "Latest");
+            ed.apply();
         } catch (Throwable ignored) {
         }
+    }
+
+    public static void recordHistorySample(long tsSec, float weightKg) {
+        Context ctx = appContext;
+        if (ctx == null || tsSec <= 0L || weightKg <= 5f || weightKg > 400f) return;
+        try {
+            SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String raw = prefs.getString(KEY_TS_HISTORY, "");
+            java.util.TreeMap<Long, Float> map = new java.util.TreeMap<>();
+            if (raw != null && !raw.isEmpty()) {
+                for (String part : raw.split(",")) {
+                    int idx = part.indexOf(':');
+                    if (idx <= 0) continue;
+                    try {
+                        long t = Long.parseLong(part.substring(0, idx));
+                        float w = Float.parseFloat(part.substring(idx + 1));
+                        if (t > 0L && w > 5f && w < 400f) map.put(t, w);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            if (map.containsKey(tsSec)) return;
+            map.put(tsSec, weightKg);
+            while (map.size() > 30) {
+                map.pollFirstEntry();
+            }
+            StringBuilder tsSb = new StringBuilder();
+            StringBuilder wSb = new StringBuilder();
+            int i = 0;
+            for (java.util.Map.Entry<Long, Float> e : map.entrySet()) {
+                if (i > 0) {
+                    tsSb.append(',');
+                    wSb.append(',');
+                }
+                tsSb.append(e.getKey()).append(':').append(String.format(Locale.US, "%.2f", e.getValue()));
+                wSb.append(String.format(Locale.US, "%.2f", e.getValue()));
+                i++;
+            }
+            SharedPreferences.Editor ed = prefs.edit().putString(KEY_TS_HISTORY, tsSb.toString());
+            if (map.size() >= 2) {
+                ed.putString(KEY_HISTORY, wSb.toString());
+                Float latest = map.lastEntry().getValue();
+                java.util.Map.Entry<Long, Float> prevEntry = map.lowerEntry(map.lastKey());
+                if (latest != null) ed.putFloat(KEY_WEIGHT, latest);
+                if (prevEntry != null && prevEntry.getValue() != null) ed.putFloat(KEY_PREV_WEIGHT, prevEntry.getValue());
+            }
+            ed.apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void recordSegments(
+            long tsSec,
+            float lArmM, float rArmM, float lLegM, float rLegM, float trunkM,
+            float lArmF, float rArmF, float lLegF, float rLegF, float trunkF
+    ) {
+        Context ctx = appContext;
+        if (ctx == null || (lArmM <= 0.1f && trunkM <= 1f)) return;
+        try {
+            SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            long prevTs = prefs.getLong(KEY_SEG_TS, 0L);
+            if (tsSec > 0L && prevTs > 0L && tsSec < prevTs) return;
+            long effTs = tsSec > 0L ? tsSec : (System.currentTimeMillis() / 1000L);
+            String csv = String.format(Locale.US,
+                    "%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f",
+                    lArmM, rArmM, lLegM, rLegM, trunkM, lArmF, rArmF, lLegF, rLegF, trunkF);
+            prefs.edit().putLong(KEY_SEG_TS, effTs).putString(KEY_SEG_DATA, csv).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static final class SegmentSnapshot {
+        public final boolean available;
+        public final float lArmM, rArmM, lLegM, rLegM, trunkM;
+        public final float lArmF, rArmF, lLegF, rLegF, trunkF;
+
+        SegmentSnapshot(boolean available, float lArmM, float rArmM, float lLegM, float rLegM, float trunkM,
+                        float lArmF, float rArmF, float lLegF, float rLegF, float trunkF) {
+            this.available = available;
+            this.lArmM = lArmM;
+            this.rArmM = rArmM;
+            this.lLegM = lLegM;
+            this.rLegM = rLegM;
+            this.trunkM = trunkM;
+            this.lArmF = lArmF;
+            this.rArmF = rArmF;
+            this.lLegF = lLegF;
+            this.rLegF = rLegF;
+            this.trunkF = trunkF;
+        }
+    }
+
+    public static SegmentSnapshot readSegmentSnapshot(Context context) {
+        try {
+            String raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_SEG_DATA, null);
+            if (raw != null && !raw.isEmpty()) {
+                String[] p = raw.split(",");
+                if (p.length == 10) {
+                    return new SegmentSnapshot(
+                            true,
+                            Float.parseFloat(p[0]), Float.parseFloat(p[1]), Float.parseFloat(p[2]),
+                            Float.parseFloat(p[3]), Float.parseFloat(p[4]), Float.parseFloat(p[5]),
+                            Float.parseFloat(p[6]), Float.parseFloat(p[7]), Float.parseFloat(p[8]),
+                            Float.parseFloat(p[9])
+                    );
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return new SegmentSnapshot(false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 
     public static void recordInsights(
@@ -199,6 +458,21 @@ public class MovingLifeWidgetBridge {
             long startSec,
             long endSec
     ) {
+        saveActivePlanPrefs(wStart, wTarget, fStart, fTarget, startSec, endSec);
+        Context ctx = appContext;
+        if (ctx != null) {
+            MovingLifeWeightWidgetProvider.updateAll(ctx);
+        }
+    }
+
+    private static void saveActivePlanPrefs(
+            float wStart,
+            float wTarget,
+            float fStart,
+            float fTarget,
+            long startSec,
+            long endSec
+    ) {
         Context ctx = appContext;
         if (ctx == null) return;
         try {
@@ -210,7 +484,6 @@ public class MovingLifeWidgetBridge {
                     .putLong(KEY_PLAN_START_SEC, startSec)
                     .putLong(KEY_PLAN_END_SEC, endSec)
                     .apply();
-            MovingLifeWeightWidgetProvider.updateAll(ctx);
         } catch (Throwable ignored) {
         }
     }
