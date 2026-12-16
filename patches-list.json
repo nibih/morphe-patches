@@ -1,7 +1,70 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "patches": [
+    {
+      "name": "Better widgets",
+      "description": "Adds Clue Compact (cycle countdown + symptom predictions) and Clue Discreet (privacy pill) widgets, and unlocks full resizing on built-in widgets.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.clue.android",
+          "name": "Clue Period & Cycle Tracker",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#E91E63",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": null,
+              "versionCodes": null,
+              "isExperimental": true,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "282.0",
+              "versionCodes": {
+                "ARM64_V8A": 3202,
+                "ARMEABI_V7A": 3202,
+                "X86_64": 3202,
+                "X86": 3202
+              },
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "281.0",
+              "versionCodes": {
+                "ARM64_V8A": 3201,
+                "ARMEABI_V7A": 3201,
+                "X86_64": 3201,
+                "X86": 3201
+              },
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "275.0",
+              "versionCodes": {
+                "ARM64_V8A": 3195,
+                "ARMEABI_V7A": 3195,
+                "X86_64": 3195,
+                "X86": 3195
+              },
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
     {
       "name": "Disable trackers and analytics",
       "description": "Disables Adjust ad attribution and Braze telemetry/outbound tracking requests.",
@@ -21,6 +84,18 @@
               "version": null,
               "versionCodes": null,
               "isExperimental": true,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "282.0",
+              "versionCodes": {
+                "ARM64_V8A": 3202,
+                "ARMEABI_V7A": 3202,
+                "X86_64": 3202,
+                "X86": 3202
+              },
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             },
@@ -72,6 +147,18 @@
               "version": null,
               "versionCodes": null,
               "isExperimental": true,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "282.0",
+              "versionCodes": {
+                "ARM64_V8A": 3202,
+                "ARMEABI_V7A": 3202,
+                "X86_64": 3202,
+                "X86": 3202
+              },
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             },
@@ -150,6 +237,18 @@
               "description": null
             },
             {
+              "version": "282.0",
+              "versionCodes": {
+                "ARM64_V8A": 3202,
+                "ARMEABI_V7A": 3202,
+                "X86_64": 3202,
+                "X86": 3202
+              },
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
               "version": "281.0",
               "versionCodes": {
                 "ARM64_V8A": 3201,
@@ -197,6 +296,18 @@
               "version": null,
               "versionCodes": null,
               "isExperimental": true,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "282.0",
+              "versionCodes": {
+                "ARM64_V8A": 3202,
+                "ARMEABI_V7A": 3202,
+                "X86_64": 3202,
+                "X86": 3202
+              },
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             },

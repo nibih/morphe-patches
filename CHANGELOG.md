@@ -1,3 +1,9 @@
+## [1.3.0](https://github.com/nibih/morphe-patches/compare/v1.2.1...v1.3.0) (2026-12-16)
+
+### ✨ New Features
+
+* add Better widgets patch and verified Clue 282.0 target ([c00ef34](https://github.com/nibih/morphe-patches/commit/c00ef348ec00a3e6f3bf95d1a45fe7cd13fbc7c7))
+
 ## [1.2.1](https://github.com/nibih/morphe-patches/compare/v1.2.0...v1.2.1) (2026-12-08)
 
 ### 🐛 Bug Fixes
