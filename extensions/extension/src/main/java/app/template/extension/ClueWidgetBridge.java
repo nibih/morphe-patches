@@ -208,6 +208,19 @@ public class ClueWidgetBridge {
         }
     }
 
+    public static String readTheme(Context context) {
+        try {
+            String pkg = context.getPackageName();
+            int id = context.getResources().getIdentifier("clue_better_widget_theme", "string", pkg);
+            if (id != 0) {
+                String val = context.getString(id);
+                if (val != null && !val.isEmpty()) return val;
+            }
+        } catch (Throwable ignored) {
+        }
+        return "clue";
+    }
+
     public static final class Snapshot {
         public final String compactTitle;
         public final String compactSubtitle;
@@ -217,6 +230,15 @@ public class ClueWidgetBridge {
         public final String dashPeriodLine;
         public final String dashFertileLine;
         public final String dashFooterLine;
+        public final int cycleDay;
+        public final int cycleLength;
+        public final int periodLength;
+        public final int fertileStartDay;
+        public final int fertileEndDay;
+        public final int ovulationDay;
+        public final int pmsStartDay;
+        public final int pmsEndDay;
+        public final boolean synced;
 
         Snapshot(
                 String compactTitle,
@@ -226,7 +248,16 @@ public class ClueWidgetBridge {
                 String dashHeader,
                 String dashPeriodLine,
                 String dashFertileLine,
-                String dashFooterLine
+                String dashFooterLine,
+                int cycleDay,
+                int cycleLength,
+                int periodLength,
+                int fertileStartDay,
+                int fertileEndDay,
+                int ovulationDay,
+                int pmsStartDay,
+                int pmsEndDay,
+                boolean synced
         ) {
             this.compactTitle = compactTitle;
             this.compactSubtitle = compactSubtitle;
@@ -236,6 +267,15 @@ public class ClueWidgetBridge {
             this.dashPeriodLine = dashPeriodLine;
             this.dashFertileLine = dashFertileLine;
             this.dashFooterLine = dashFooterLine;
+            this.cycleDay = cycleDay;
+            this.cycleLength = cycleLength;
+            this.periodLength = periodLength;
+            this.fertileStartDay = fertileStartDay;
+            this.fertileEndDay = fertileEndDay;
+            this.ovulationDay = ovulationDay;
+            this.pmsStartDay = pmsStartDay;
+            this.pmsEndDay = pmsEndDay;
+            this.synced = synced;
         }
     }
 
@@ -252,7 +292,8 @@ public class ClueWidgetBridge {
                         "Clue Dashboard",
                         "Open Clue once to sync",
                         "--",
-                        ""
+                        "",
+                        1, 28, 5, 0, 0, 0, 0, 0, false
                 );
             }
 
@@ -364,9 +405,46 @@ public class ClueWidgetBridge {
             String dashFertile = fertileSummary != null ? fertileSummary : shortAvgLine;
             String dashFooter = preds != null ? "Predicted today: " + preds : avgLine;
 
-            return new Snapshot(title, subtitle, badge, discreet, dashHeader, periodLine, dashFertile, dashFooter);
+            // Compute 1-based cycle day ranges for Cycle Ring & Timeline Bar graphs.
+            int graphPeriodLen = periodLen;
+            if (activePeriodPhase != null) {
+                graphPeriodLen = Math.max((int) ChronoUnit.DAYS.between(activePeriodPhase.start, activePeriodPhase.end) + 1, 1);
+            }
+            int fertileStartDay = 0;
+            int fertileEndDay = 0;
+            int ovulationDay = 0;
+            int pmsStartDay = 0;
+            int pmsEndDay = 0;
+            for (PhaseEntry p : phases) {
+                int sDay = (int) ChronoUnit.DAYS.between(start, p.start) + 1;
+                int eDay = (int) ChronoUnit.DAYS.between(start, p.end) + 1;
+                if (eDay < 1 || sDay > cycleLen) continue;
+                String lower = p.type.toLowerCase(Locale.US);
+                if (lower.contains("ovul")) {
+                    ovulationDay = Math.max(1, Math.min(sDay, cycleLen));
+                } else if (lower.contains("fertile") || lower.contains("conception")) {
+                    int cs = Math.max(1, sDay);
+                    int ce = Math.min(cycleLen, eDay);
+                    fertileStartDay = fertileStartDay == 0 ? cs : Math.min(fertileStartDay, cs);
+                    fertileEndDay = fertileEndDay == 0 ? ce : Math.max(fertileEndDay, ce);
+                } else if ("pms".equals(lower)) {
+                    pmsStartDay = Math.max(1, sDay);
+                    pmsEndDay = Math.min(cycleLen, eDay);
+                }
+            }
+            if (ovulationDay > 0 && fertileStartDay == 0) {
+                fertileStartDay = Math.max(1, ovulationDay - 3);
+                fertileEndDay = Math.min(cycleLen, ovulationDay + 1);
+            }
+
+            return new Snapshot(
+                    title, subtitle, badge, discreet, dashHeader, periodLine, dashFertile, dashFooter,
+                    cycleDay, cycleLen, graphPeriodLen,
+                    fertileStartDay, fertileEndDay, ovulationDay, pmsStartDay, pmsEndDay, true
+            );
         } catch (Throwable t) {
-            return new Snapshot("Clue", "Tap to open", "", "--", "Clue", "Tap to open", "", "");
+            return new Snapshot("Clue", "Tap to open", "", "--", "Clue", "Tap to open", "", "",
+                    1, 28, 5, 0, 0, 0, 0, 0, false);
         }
     }
 

@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -34,14 +35,22 @@ public class ClueCompactWidgetProvider extends AppWidgetProvider {
         String pkg = context.getPackageName();
         int layoutId = context.getResources().getIdentifier("clue_compact_widget", "layout", pkg);
         int rootId = context.getResources().getIdentifier("clue_compact_root", "id", pkg);
+        int ringId = context.getResources().getIdentifier("clue_compact_ring", "id", pkg);
+        int barId = context.getResources().getIdentifier("clue_compact_bar", "id", pkg);
         int titleId = context.getResources().getIdentifier("clue_compact_title", "id", pkg);
         int subtitleId = context.getResources().getIdentifier("clue_compact_subtitle", "id", pkg);
         int badgeId = context.getResources().getIdentifier("clue_compact_badge", "id", pkg);
         if (layoutId == 0) return;
 
         ClueWidgetBridge.Snapshot snap = ClueWidgetBridge.computeSnapshot(context);
+        String theme = ClueWidgetBridge.readTheme(context);
+        Bitmap ringBmp = ringId != 0 ? ClueWidgetGraphs.renderCycleRing(snap, theme, 128, false) : null;
+        Bitmap barBmp = barId != 0 ? ClueWidgetGraphs.renderTimelineBar(snap, theme, 420, 18) : null;
+
         for (int id : ids) {
             RemoteViews views = new RemoteViews(pkg, layoutId);
+            if (ringId != 0 && ringBmp != null) views.setImageViewBitmap(ringId, ringBmp);
+            if (barId != 0 && barBmp != null) views.setImageViewBitmap(barId, barBmp);
             if (titleId != 0) views.setTextViewText(titleId, snap.compactTitle);
             if (subtitleId != 0) views.setTextViewText(subtitleId, snap.compactSubtitle);
             if (badgeId != 0) {

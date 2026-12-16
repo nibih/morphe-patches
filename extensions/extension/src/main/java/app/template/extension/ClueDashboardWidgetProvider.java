@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -34,6 +35,8 @@ public class ClueDashboardWidgetProvider extends AppWidgetProvider {
         String pkg = context.getPackageName();
         int layoutId = context.getResources().getIdentifier("clue_dashboard_widget", "layout", pkg);
         int rootId = context.getResources().getIdentifier("clue_dash_root", "id", pkg);
+        int ringId = context.getResources().getIdentifier("clue_dash_ring", "id", pkg);
+        int barId = context.getResources().getIdentifier("clue_dash_bar", "id", pkg);
         int headerId = context.getResources().getIdentifier("clue_dash_header", "id", pkg);
         int badgeId = context.getResources().getIdentifier("clue_dash_badge", "id", pkg);
         int periodId = context.getResources().getIdentifier("clue_dash_period", "id", pkg);
@@ -42,8 +45,14 @@ public class ClueDashboardWidgetProvider extends AppWidgetProvider {
         if (layoutId == 0) return;
 
         ClueWidgetBridge.Snapshot snap = ClueWidgetBridge.computeSnapshot(context);
+        String theme = ClueWidgetBridge.readTheme(context);
+        Bitmap ringBmp = ringId != 0 ? ClueWidgetGraphs.renderCycleRing(snap, theme, 240, true) : null;
+        Bitmap barBmp = barId != 0 ? ClueWidgetGraphs.renderTimelineBar(snap, theme, 480, 20) : null;
+
         for (int id : ids) {
             RemoteViews views = new RemoteViews(pkg, layoutId);
+            if (ringId != 0 && ringBmp != null) views.setImageViewBitmap(ringId, ringBmp);
+            if (barId != 0 && barBmp != null) views.setImageViewBitmap(barId, barBmp);
             if (headerId != 0) views.setTextViewText(headerId, snap.dashHeader);
             if (badgeId != 0) {
                 if (snap.phaseBadge != null && !snap.phaseBadge.isEmpty()) {
