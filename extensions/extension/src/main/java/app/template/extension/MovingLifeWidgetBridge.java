@@ -1,0 +1,253 @@
+package app.template.extension;
+
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.os.Build;
+
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Stores MovingLife weigh-ins into SharedPreferences and renders the weight + 7-day EMA
+ * sparkline bitmap for the MovingLife Weight Trend home-screen widget.
+ */
+@SuppressWarnings("unused")
+public class MovingLifeWidgetBridge {
+
+    private static final String PREFS_NAME = "movinglife_better_widgets";
+    private static final String KEY_WEIGHT = "latest_weight";
+    private static final String KEY_PREV_WEIGHT = "prev_weight";
+    private static final String KEY_FAT = "latest_fat";
+    private static final String KEY_MUSCLE = "latest_muscle";
+    private static final String KEY_BMI = "latest_bmi";
+    private static final String KEY_BMR = "latest_bmr";
+    private static final String KEY_DATE = "latest_date";
+    private static final String KEY_HISTORY = "weight_history";
+
+    private static final DateTimeFormatter SHORT_DATE = DateTimeFormatter.ofPattern("MMM d", Locale.US);
+    private static volatile Context appContext;
+
+    public static void init(Context context) {
+        if (context != null) {
+            appContext = context.getApplicationContext();
+        }
+    }
+
+    public static void recordMeasurement(float weightKg, float fatPct, float musclePct, float bmi, int bmr) {
+        Context ctx = appContext;
+        if (ctx == null || weightKg <= 5f || weightKg > 400f) return;
+        try {
+            SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            float prev = prefs.getFloat(KEY_WEIGHT, 0f);
+            List<Float> hist = parseHistory(prefs.getString(KEY_HISTORY, null));
+            hist.add(weightKg);
+            if (hist.size() > 14) {
+                hist = new ArrayList<>(hist.subList(hist.size() - 14, hist.size()));
+            }
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < hist.size(); i++) {
+                if (i > 0) sb.append(',');
+                sb.append(String.format(Locale.US, "%.2f", hist.get(i)));
+            }
+
+            SharedPreferences.Editor ed = prefs.edit();
+            if (prev > 0f) ed.putFloat(KEY_PREV_WEIGHT, prev);
+            ed.putFloat(KEY_WEIGHT, weightKg);
+            if (fatPct > 0f) ed.putFloat(KEY_FAT, fatPct);
+            if (musclePct > 0f) ed.putFloat(KEY_MUSCLE, musclePct);
+            if (bmi > 0f) ed.putFloat(KEY_BMI, bmi);
+            if (bmr > 0) ed.putInt(KEY_BMR, bmr);
+            ed.putString(KEY_DATE, LocalDate.now().format(SHORT_DATE));
+            ed.putString(KEY_HISTORY, sb.toString());
+            ed.apply();
+
+            MovingLifeWeightWidgetProvider.updateAll(ctx);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static final class Snapshot {
+        public final boolean synced;
+        public final String weightText;
+        public final String deltaText;
+        public final String metricsLine;
+        public final String dateText;
+        public final List<Float> history;
+
+        Snapshot(boolean synced, String weightText, String deltaText, String metricsLine, String dateText, List<Float> history) {
+            this.synced = synced;
+            this.weightText = weightText;
+            this.deltaText = deltaText;
+            this.metricsLine = metricsLine;
+            this.dateText = dateText;
+            this.history = history;
+        }
+    }
+
+    public static Snapshot computeSnapshot(Context context) {
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            float w = prefs.getFloat(KEY_WEIGHT, 0f);
+            if (w <= 0f) {
+                return new Snapshot(false, "--.- kg", "", "Weigh in once to sync", "MovingLife", new ArrayList<Float>());
+            }
+            float prev = prefs.getFloat(KEY_PREV_WEIGHT, 0f);
+            float fat = prefs.getFloat(KEY_FAT, 0f);
+            float muscle = prefs.getFloat(KEY_MUSCLE, 0f);
+            float bmi = prefs.getFloat(KEY_BMI, 0f);
+            int bmr = prefs.getInt(KEY_BMR, 0);
+            String date = prefs.getString(KEY_DATE, "Latest");
+
+            String weightText = String.format(Locale.US, "%.1f kg", w);
+            String deltaText = "";
+            if (prev > 0f) {
+                float d = w - prev;
+                if (Math.abs(d) >= 0.05f) {
+                    deltaText = String.format(Locale.US, "%+.1f kg", d);
+                } else {
+                    deltaText = "0.0 kg";
+                }
+            }
+
+            List<String> parts = new ArrayList<>();
+            if (fat > 0f) parts.add(String.format(Locale.US, "Fat %.1f%%", fat));
+            if (muscle > 0f) parts.add(String.format(Locale.US, "Muscle %.1f%%", muscle));
+            if (bmi > 0f) parts.add(String.format(Locale.US, "BMI %.1f", bmi));
+            if (bmr > 0) parts.add(bmr + " kcal");
+
+            StringBuilder metrics = new StringBuilder();
+            for (int i = 0; i < parts.size(); i++) {
+                if (i > 0) metrics.append(" \u00B7 ");
+                metrics.append(parts.get(i));
+            }
+            if (metrics.length() == 0) metrics.append("Weight synced");
+
+            List<Float> hist = parseHistory(prefs.getString(KEY_HISTORY, null));
+            return new Snapshot(true, weightText, deltaText, metrics.toString(), date, hist);
+        } catch (Throwable ignored) {
+            return new Snapshot(false, "--.- kg", "", "Tap to open MovingLife", "MovingLife", new ArrayList<Float>());
+        }
+    }
+
+    public static boolean isDarkMode(Context context) {
+        int mask = context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return mask == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    public static Bitmap renderSparkline(List<Float> values, boolean dark, int widthPx, int heightPx) {
+        int safeW = Math.max(widthPx, 200);
+        int safeH = Math.max(heightPx, 44);
+        Bitmap bmp = Bitmap.createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bmp);
+
+        int rawColor = dark ? 0x55FFFFFF : 0x452B2B28;
+        int trendColor = dark ? 0xFF5CC8E8 : 0xFF1C7898;
+        int dotColor = dark ? 0xFFFCFCF8 : 0xFF2B2B28;
+
+        if (values == null || values.size() < 2) {
+            Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            linePaint.setColor(rawColor);
+            linePaint.setStrokeWidth(Math.max(safeH * 0.08f, 3f));
+            linePaint.setStrokeCap(Paint.Cap.ROUND);
+            float y = safeH / 2f;
+            canvas.drawLine(safeH * 0.25f, y, safeW - safeH * 0.25f, y, linePaint);
+            return bmp;
+        }
+
+        float min = Float.MAX_VALUE;
+        float max = -Float.MAX_VALUE;
+        for (float v : values) {
+            if (v < min) min = v;
+            if (v > max) max = v;
+        }
+        float span = Math.max(max - min, 0.8f);
+        float padX = safeH * 0.22f;
+        float padY = safeH * 0.22f;
+        float usableW = safeW - 2f * padX;
+        float usableH = safeH - 2f * padY;
+
+        Path rawPath = new Path();
+        Path emaPath = new Path();
+        double alpha = 2.0 / (7.0 + 1.0);
+        double ema = values.get(0);
+        float lastX = 0f;
+        float lastY = 0f;
+
+        for (int i = 0; i < values.size(); i++) {
+            float v = values.get(i);
+            ema = i == 0 ? v : (alpha * v + (1.0 - alpha) * ema);
+            float x = padX + usableW * ((float) i / (values.size() - 1));
+            float yRaw = padY + usableH * (1f - ((v - min) / span));
+            float yEma = padY + usableH * (1f - (((float) ema - min) / span));
+            if (i == 0) {
+                rawPath.moveTo(x, yRaw);
+                emaPath.moveTo(x, yEma);
+            } else {
+                rawPath.lineTo(x, yRaw);
+                emaPath.lineTo(x, yEma);
+            }
+            lastX = x;
+            lastY = yEma;
+        }
+
+        Paint rawPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        rawPaint.setStyle(Paint.Style.STROKE);
+        rawPaint.setColor(rawColor);
+        rawPaint.setStrokeWidth(Math.max(safeH * 0.06f, 2.5f));
+        rawPaint.setStrokeCap(Paint.Cap.ROUND);
+        rawPaint.setStrokeJoin(Paint.Join.ROUND);
+        canvas.drawPath(rawPath, rawPaint);
+
+        Paint trendPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        trendPaint.setStyle(Paint.Style.STROKE);
+        trendPaint.setColor(trendColor);
+        trendPaint.setStrokeWidth(Math.max(safeH * 0.095f, 4f));
+        trendPaint.setStrokeCap(Paint.Cap.ROUND);
+        trendPaint.setStrokeJoin(Paint.Join.ROUND);
+        canvas.drawPath(emaPath, trendPaint);
+
+        Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        dotPaint.setStyle(Paint.Style.FILL);
+        dotPaint.setColor(dotColor);
+        canvas.drawCircle(lastX, lastY, Math.max(safeH * 0.11f, 5f), dotPaint);
+
+        return bmp;
+    }
+
+    public static PendingIntent createLaunchIntent(Context context) {
+        Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+        if (launch == null) {
+            launch = new Intent(Intent.ACTION_MAIN);
+            launch.setPackage(context.getPackageName());
+        }
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        return PendingIntent.getActivity(context, 0, launch, flags);
+    }
+
+    private static List<Float> parseHistory(String raw) {
+        List<Float> out = new ArrayList<>();
+        if (raw == null || raw.isEmpty()) return out;
+        for (String part : raw.split(",")) {
+            try {
+                float v = Float.parseFloat(part.trim());
+                if (v > 5f && v < 400f) out.add(v);
+            } catch (Throwable ignored) {
+            }
+        }
+        return out;
+    }
+}
