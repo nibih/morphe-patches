@@ -290,7 +290,6 @@ public class MovingLifeAccuracyBridge {
             float finalBonePct = round1((comp[1] / weightKg) * 100f);
             float finalProteinPct = round1((comp[2] / weightKg) * 100f);
 
-            float heightM = heightCm / 100f;
             float normFfmi = computeNormFfmi(newFfmKg, heightM);
             float smi = round2((newFfmKg * 0.45f) / (heightM * heightM));
             float bsa = computeMostellerBsa(heightCm, weightKg);
