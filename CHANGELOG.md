@@ -1,3 +1,9 @@
+## [1.8.1](https://github.com/nibih/morphe-patches/compare/v1.8.0...v1.8.1) (2026-12-16)
+
+### 🐛 Bug Fixes
+
+* retroactively recalculate historical SWeight records on load ([3cf3f95](https://github.com/nibih/morphe-patches/commit/3cf3f95af4806fade9a321734a90135869b38a73))
+
 ## [1.8.0](https://github.com/nibih/morphe-patches/compare/v1.7.0...v1.8.0) (2026-12-16)
 
 ### ✨ New Features
