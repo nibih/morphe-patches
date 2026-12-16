@@ -33,13 +33,39 @@ public class MovingLifeWidgetBridge {
     private static final String KEY_BMR = "latest_bmr";
     private static final String KEY_DATE = "latest_date";
     private static final String KEY_HISTORY = "weight_history";
+    private static final String KEY_FIRST_PATCH_TS = "first_patch_ts_sec";
 
     private static final DateTimeFormatter SHORT_DATE = DateTimeFormatter.ofPattern("MMM d", Locale.US);
     private static volatile Context appContext;
+    private static volatile long firstPatchTsSec = 0L;
 
     public static void init(Context context) {
-        if (context != null) {
-            appContext = context.getApplicationContext();
+        if (context == null) return;
+        appContext = context.getApplicationContext();
+        try {
+            SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            long ts = prefs.getLong(KEY_FIRST_PATCH_TS, 0L);
+            if (ts <= 0L) {
+                ts = System.currentTimeMillis() / 1000L;
+                prefs.edit().putLong(KEY_FIRST_PATCH_TS, ts).apply();
+            }
+            firstPatchTsSec = ts;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static long getFirstPatchTimestampSec() {
+        return firstPatchTsSec;
+    }
+
+    public static void seedIfEmpty(float weightKg, float fatPct, float musclePct, float bmi, int bmr) {
+        Context ctx = appContext;
+        if (ctx == null || weightKg <= 5f || weightKg > 400f) return;
+        try {
+            SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            if (prefs.getFloat(KEY_WEIGHT, 0f) > 0f) return;
+            recordMeasurement(weightKg, fatPct, musclePct, bmi, bmr);
+        } catch (Throwable ignored) {
         }
     }
 

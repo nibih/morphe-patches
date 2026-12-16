@@ -1,6 +1,7 @@
 package app.template.extension;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.Locale;
 
 /**
@@ -189,6 +190,95 @@ public class MovingLifeAccuracyBridge {
         }
     }
 
+    /**
+     * Non-destructively refines historical SWeight rows as GreenDAO loads them from SQLite.
+     * Pre-patch rows receive optional 4-electrode model & fatOffsetPct once; all rows get
+     * idempotent exact BMI, clinical BMR, and clinical AMR.
+     */
+    public static void refineLoadedSWeight(Object sWeightObj) {
+        if (sWeightObj == null) return;
+        try {
+            float weightKg = invokeFloatGetter(sWeightObj, "getWeight", 0f);
+            if (weightKg <= 5f || weightKg > 400f) return;
+
+            Object ext = invokeObjGetter(sWeightObj, "getWeightExtendData");
+            if (ext == null) return;
+
+            int heightCmInt = getDeclaredIntField(ext, "height", 0);
+            if (heightCmInt <= 50 || heightCmInt > 260) return;
+            float heightCm = (float) heightCmInt;
+            float heightM = heightCm / 100f;
+            int age = getDeclaredIntField(ext, "age", 30);
+            int sex = getDeclaredIntField(ext, "sex", 1);
+            int actLevel = getDeclaredIntField(ext, "activity", 1);
+            int overrideAct = parseActivityLevelOverride(readActivityLevel());
+            if (overrideAct >= 0) actLevel = overrideAct;
+
+            float exactBmi = round1(weightKg / (heightM * heightM));
+            setDeclaredField(sWeightObj, "bmi", exactBmi);
+
+            float origFatRate = invokeFloatGetter(sWeightObj, "getFat", 0f);
+            if (origFatRate <= 1f || origFatRate >= 75f) return;
+
+            long rawTs = invokeLongGetter(sWeightObj, "getTimestamp", 0L);
+            long tsSec = rawTs > 1_000_000_000_000L ? (rawTs / 1000L) : rawTs;
+            long firstPatchTs = MovingLifeWidgetBridge.getFirstPatchTimestampSec();
+            boolean isPrePatch = tsSec > 0L && firstPatchTs > 0L && tsSec < firstPatchTs;
+
+            float newFatRate = origFatRate;
+            if (isPrePatch) {
+                boolean isHand = invokeBoolGetter(sWeightObj, "isHand", false);
+                if (!isHand) {
+                    double res50 = invokeDoubleGetter(sWeightObj, "getLfRfImpedance", 0.0);
+                    String fourModel = readFourEleModel();
+                    if (("sun2003".equals(fourModel) || "blend".equals(fourModel)) && res50 >= 250.0 && res50 <= 1200.0) {
+                        float sunFfm = computeSun2003Ffm(weightKg, heightCm, (float) res50, sex);
+                        if (sunFfm > 10f && sunFfm < weightKg * 0.96f) {
+                            float sunFatRate = clamp(((weightKg - sunFfm) / weightKg) * 100f, 3f, 70f);
+                            newFatRate = "sun2003".equals(fourModel) ? sunFatRate : (origFatRate + sunFatRate) * 0.5f;
+                        }
+                    }
+                }
+                float offset = parseFloatSafe(readFatOffsetPct(), 0f);
+                newFatRate = clamp(newFatRate + offset, 3f, 70f);
+            }
+
+            float origFfmKg = Math.max(weightKg * (1f - origFatRate / 100f), 5f);
+            float newFfmKg = Math.max(weightKg * (1f - newFatRate / 100f), 5f);
+
+            if (isPrePatch && Math.abs(newFatRate - origFatRate) >= 0.05f) {
+                float ffmScale = newFfmKg / origFfmKg;
+                setDeclaredField(sWeightObj, "fat", round1(newFatRate));
+                float origMuscle = invokeFloatGetter(sWeightObj, "getMuscle", 0f);
+                if (origMuscle > 0f) setDeclaredField(sWeightObj, "muscle", round1(origMuscle * ffmScale));
+                float origMoisture = invokeFloatGetter(sWeightObj, "getMoisture", 0f);
+                if (origMoisture > 0f) setDeclaredField(sWeightObj, "moisture", round1(origMoisture * ffmScale));
+            }
+
+            String formula = readBmrFormula();
+            int bmrInt = (int) invokeFloatGetter(sWeightObj, "getBmr", 0f);
+            if (!"vendor".equals(formula)) {
+                double bmr;
+                if ("mifflin".equals(formula)) {
+                    boolean isMale = (sex == 1);
+                    bmr = (10.0 * weightKg) + (6.25 * heightCm) - (5.0 * age) + (isMale ? 5.0 : -161.0);
+                } else if ("cunningham".equals(formula)) {
+                    bmr = 500.0 + (22.0 * newFfmKg);
+                } else {
+                    bmr = 370.0 + (21.6 * newFfmKg);
+                }
+                bmrInt = Math.max(700, Math.min(4500, (int) Math.round(bmr)));
+                int amrInt = Math.max(bmrInt, Math.min(7000, (int) Math.round(bmrInt * activityMultiplier(actLevel))));
+                setDeclaredField(sWeightObj, "bmr", (float) bmrInt);
+                setDeclaredField(sWeightObj, "amr", (float) amrInt);
+            }
+
+            float muscleRate = invokeFloatGetter(sWeightObj, "getMuscle", 0f);
+            MovingLifeWidgetBridge.seedIfEmpty(weightKg, round1(newFatRate), muscleRate, exactBmi, bmrInt);
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static void applyClinicalEnergy(
             Object resObj,
             float weightKg,
@@ -314,5 +404,82 @@ public class MovingLifeAccuracyBridge {
 
     private static float round2(float v) {
         return Math.round(v * 100f) / 100f;
+    }
+
+    private static float invokeFloatGetter(Object obj, String method, float fallback) {
+        try {
+            Method m = obj.getClass().getMethod(method);
+            Object v = m.invoke(obj);
+            return v instanceof Number ? ((Number) v).floatValue() : fallback;
+        } catch (Throwable ignored) {
+            return fallback;
+        }
+    }
+
+    private static double invokeDoubleGetter(Object obj, String method, double fallback) {
+        try {
+            Method m = obj.getClass().getMethod(method);
+            Object v = m.invoke(obj);
+            return v instanceof Number ? ((Number) v).doubleValue() : fallback;
+        } catch (Throwable ignored) {
+            return fallback;
+        }
+    }
+
+    private static long invokeLongGetter(Object obj, String method, long fallback) {
+        try {
+            Method m = obj.getClass().getMethod(method);
+            Object v = m.invoke(obj);
+            return v instanceof Number ? ((Number) v).longValue() : fallback;
+        } catch (Throwable ignored) {
+            return fallback;
+        }
+    }
+
+    private static boolean invokeBoolGetter(Object obj, String method, boolean fallback) {
+        try {
+            Method m = obj.getClass().getMethod(method);
+            Object v = m.invoke(obj);
+            return v instanceof Boolean ? (Boolean) v : fallback;
+        } catch (Throwable ignored) {
+            return fallback;
+        }
+    }
+
+    private static Object invokeObjGetter(Object obj, String method) {
+        try {
+            Method m = obj.getClass().getMethod(method);
+            return m.invoke(obj);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static int getDeclaredIntField(Object obj, String name, int fallback) {
+        Class<?> cur = obj.getClass();
+        while (cur != null && cur != Object.class) {
+            try {
+                Field f = cur.getDeclaredField(name);
+                f.setAccessible(true);
+                return f.getInt(obj);
+            } catch (Throwable ignored) {
+                cur = cur.getSuperclass();
+            }
+        }
+        return fallback;
+    }
+
+    private static void setDeclaredField(Object obj, String name, Object value) {
+        Class<?> cur = obj.getClass();
+        while (cur != null && cur != Object.class) {
+            try {
+                Field f = cur.getDeclaredField(name);
+                f.setAccessible(true);
+                f.set(obj, value);
+                return;
+            } catch (Throwable ignored) {
+                cur = cur.getSuperclass();
+            }
+        }
     }
 }

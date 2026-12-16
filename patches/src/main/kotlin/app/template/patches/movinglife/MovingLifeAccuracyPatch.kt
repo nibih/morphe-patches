@@ -1,8 +1,8 @@
 package app.template.patches.movinglife
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.stringOption
@@ -17,10 +17,20 @@ import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction3rc
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 private const val ACCURACY_BRIDGE_CLASS = "Lapp/template/extension/MovingLifeAccuracyBridge;"
+private const val WIDGET_BRIDGE_CLASS = "Lapp/template/extension/MovingLifeWidgetBridge;"
 private const val MYNDK_CLASS = "Lcom/example/jnipack/Myndk;"
 private const val EIGHT_RESULT_DESC = "Lcom/example/jnipack/EightElectrodeResult;"
 private const val FOUR_RESULT_DESC = "Lcom/example/jnipack/FourElectrodeResult;"
 private const val INFO_DESC = "Lcom/example/jnipack/Info;"
+private const val SWEIGHT_DAO_CLASS = "Lcom/senssun/weight/db/dao/SWeightDao;"
+private const val SWEIGHT_CLASS = "Lcom/senssun/weight/db/model/SWeight;"
+
+private val AccuracyMainActivityOnCreateFingerprint = Fingerprint(
+    definingClass = "Lcom/moving/movinglife/MainActivity;",
+    name = "onCreate",
+    returnType = "V",
+    parameters = listOf("Landroid/os/Bundle;"),
+)
 
 private fun getterFingerprint(methodName: String) = Fingerprint(
     custom = { method: Method, classDef: ClassDef ->
@@ -104,6 +114,11 @@ val movingLifeAccuracyPatch = bytecodePatch(
     )
 
     execute {
+        AccuracyMainActivityOnCreateFingerprint.methodOrNull?.addInstruction(
+            0,
+            "invoke-static/range { p0 .. p0 }, $WIDGET_BRIDGE_CLASS->init(Landroid/content/Context;)V",
+        )
+
         mapOf(
             "readBmrFormula" to (bmrFormula ?: "katch_mcardle"),
             "readActivityLevel" to (activityLevel ?: "auto"),
@@ -189,6 +204,34 @@ val movingLifeAccuracyPatch = bytecodePatch(
                     mutableMethod.addInstructions(
                         invokeIdx,
                         "invoke-static/range { v$infoReg .. v$infoReg }, $ACCURACY_BRIDGE_CLASS->prepareInfo(Ljava/lang/Object;)V",
+                    )
+                }
+            }
+        }
+
+        // Non-destructively refine historical SWeight records as GreenDAO loads them from SQLite.
+        mutableClassDefByOrNull(SWEIGHT_DAO_CLASS)?.methods?.forEach { method ->
+            if (method.name != "readEntity" || method.implementation == null) return@forEach
+            val params = method.parameterTypes
+            if (params == listOf("Landroid/database/Cursor;", "I") && method.returnType == SWEIGHT_CLASS) {
+                val retIndices = method.instructions.indices.filter { idx ->
+                    method.instructions[idx].opcode == Opcode.RETURN_OBJECT
+                }
+                for (retIdx in retIndices.asReversed()) {
+                    val reg = (method.instructions[retIdx] as? OneRegisterInstruction)?.registerA ?: continue
+                    method.addInstructions(
+                        retIdx,
+                        "invoke-static/range { v$reg .. v$reg }, $ACCURACY_BRIDGE_CLASS->refineLoadedSWeight(Ljava/lang/Object;)V",
+                    )
+                }
+            } else if (params == listOf("Landroid/database/Cursor;", SWEIGHT_CLASS, "I") && method.returnType == "V") {
+                val retIndices = method.instructions.indices.filter { idx ->
+                    method.instructions[idx].opcode == Opcode.RETURN_VOID
+                }
+                for (retIdx in retIndices.asReversed()) {
+                    method.addInstructions(
+                        retIdx,
+                        "invoke-static/range { p2 .. p2 }, $ACCURACY_BRIDGE_CLASS->refineLoadedSWeight(Ljava/lang/Object;)V",
                     )
                 }
             }
