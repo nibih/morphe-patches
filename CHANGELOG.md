@@ -1,3 +1,14 @@
+## [1.11.0](https://github.com/nibih/morphe-patches/compare/v1.10.0...v1.11.0) (2026-12-16)
+
+### ⚠ BREAKING CHANGES
+
+* add MovingLife Dark/AMOLED Fitness Lab UI revamp with instant local DB bootstrap
+
+### ✨ New Features
+
+* add MovingLife Dark/AMOLED Fitness Lab UI revamp with instant local DB bootstrap ([05273f2](https://github.com/nibih/morphe-patches/commit/05273f2cd1254caa2d68dd2fd7999dc6071eac18))
+* release MovingLife Dark/AMOLED Fitness Lab UI revamp with instant local DB bootstrap ([1df7598](https://github.com/nibih/morphe-patches/commit/1df7598b3f71d5a9bd03f325830b393fd1e8996b))
+
 ## [1.10.0](https://github.com/nibih/morphe-patches/compare/v1.9.0...v1.10.0) (2026-12-16)
 
 ### ✨ New Features

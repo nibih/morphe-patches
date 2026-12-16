@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "patches": [
     {
       "name": "Accurate body composition",
@@ -479,6 +479,76 @@
         }
       ],
       "options": []
+    },
+    {
+      "name": "Fitness Lab UI revamp",
+      "description": "Revamps MovingLife with a global Dark/AMOLED theme and a 3-tab Fitness Lab dashboard (Hero rings, EMA area chart, 8-electrode segmental heatmap, 6 Body Ages, and Smart Plan Coach).",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.moving.movinglife",
+          "name": "MovingLife",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": "#1C7898",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": null,
+              "versionCodes": null,
+              "isExperimental": true,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.13.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "key": "themeStyle",
+          "title": "Dark surface style",
+          "description": "Pure OLED black or deep midnight charcoal surfaces across the app.",
+          "required": true,
+          "type": "java.lang.String (Kotlin reflection is not available)",
+          "default": "amoled",
+          "values": {
+            "AMOLED Black (recommended)": "amoled",
+            "Midnight Charcoal": "midnight"
+          }
+        },
+        {
+          "key": "accentColor",
+          "title": "Accent color",
+          "description": "Primary glow and chart accent color for Fitness Lab.",
+          "required": true,
+          "type": "java.lang.String (Kotlin reflection is not available)",
+          "default": "cyan",
+          "values": {
+            "Electric Cyan (default)": "cyan",
+            "Emerald Green": "emerald",
+            "Pulse Coral": "coral",
+            "Hyper Violet": "violet"
+          }
+        },
+        {
+          "key": "startInLab",
+          "title": "Launch directly into Fitness Lab",
+          "description": "Open directly into the revamped 3-tab Fitness Lab (you can switch to Classic view anytime with 1 tap).",
+          "required": true,
+          "type": "boolean (Kotlin reflection is not available)",
+          "default": true,
+          "values": null
+        }
+      ]
     },
     {
       "name": "GmsCore support",

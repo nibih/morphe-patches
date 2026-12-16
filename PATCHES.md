@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.10.0** (`main`) · **12 patches** across **2 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.11.0** (`main`) · **13 patches** across **2 apps** · back to [README](README.md)
 
 ---
 
@@ -30,6 +30,7 @@
 | **Better plans &amp; body insights** | Adds Smart Plan Coach (dynamic calories, protein, EMA ETA), Metabolic/Bone/Muscle Ages, and Cardiac Index/BSA/FFMI insights to MovingLife Plans &amp; Reports. |
 | **Disable telemetry &amp; trackers** | Disables Umeng analytics, Tencent Bugly crash reporting, and Facebook auto-initialization in MovingLife. |
 | **Expanded Health Connect permissions** | Declares Health Connect write permissions for Lean Body Mass, Bone Mass, Body Water, and BMR in MovingLife. |
+| **Fitness Lab UI revamp** | Revamps MovingLife with a global Dark/AMOLED theme and a 3-tab Fitness Lab dashboard (Hero rings, EMA area chart, 8-electrode segmental heatmap, 6 Body Ages, and Smart Plan Coach).<br><sub>Options: Dark surface style, Accent color, Launch directly into Fitness Lab</sub> |
 | **Weight &amp; trend widget** | Adds a full-width MovingLife home-screen widget showing latest weight, body fat, muscle, BMR, and a 7-day EMA trend sparkline. |
 
 ---
