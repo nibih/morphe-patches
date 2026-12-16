@@ -1,3 +1,13 @@
+## [1.9.0](https://github.com/nibih/morphe-patches/compare/v1.8.1...v1.9.0) (2026-12-16)
+
+### ✨ New Features
+
+* upgrade all MovingLife clinical metrics, body ages, and Smart Plan Coach ([3460ca9](https://github.com/nibih/morphe-patches/commit/3460ca907dfdb8db14c65cb3920f636b7ee91e81))
+
+### 🐛 Bug Fixes
+
+* remove duplicate heightM declaration in refineLoadedSWeight ([76693b0](https://github.com/nibih/morphe-patches/commit/76693b079066ba7d62b88bbf26103b449a830def))
+
 ## [1.8.1](https://github.com/nibih/morphe-patches/compare/v1.8.0...v1.8.1) (2026-12-16)
 
 ### 🐛 Bug Fixes
