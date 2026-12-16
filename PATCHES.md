@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.3.0** (`main`) · **5 patches** across **1 app** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.4.0** (`main`) · **6 patches** across **1 app** · back to [README](README.md)
 
 ---
 
@@ -10,8 +10,9 @@
 
 | Patch | Details |
 |---|---|
-| **Better widgets** | Adds Clue Compact (cycle countdown + symptom predictions) and Clue Discreet (privacy pill) widgets, and unlocks full resizing on built-in widgets. |
-| **Disable trackers and analytics** | Disables Adjust ad attribution and Braze telemetry/outbound tracking requests. |
+| **Better widgets** | Adds Clue Compact, Clue Dashboard (4x2 with phase, fertile window &amp; symptom predictions), and Clue Discreet widgets with theme options, and unlocks resizing on built-in widgets.<br><sub>Options: Widget theme</sub> |
+| **Custom app name** | Changes Clue's launcher and app name (e.g. to a discreet label like Journal or Notes).<br><sub>Options: App name</sub> |
+| **Disable trackers and analytics** | Disables Adjust, Braze telemetry, Datadog RUM, Firebase Analytics collection, and strips the AD_ID permission. |
 | **GmsCore support** | Routes Google Play Services (Google Sign-In, push notifications) through Morphe or ReVanced MicroG/GmsCore. Health Connect is left untouched.<br><sub>Options: MicroG / GmsCore package, Original certificate SHA-1 (optional)</sub> |
 | **Hide promotional popups and sales** | Blocks Braze in-app promotional modals and clears sale/promo banners. |
 | **Unlock Plus** | Forces Clue Plus subscription active, unlocking all premium features. |

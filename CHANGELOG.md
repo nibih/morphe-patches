@@ -1,3 +1,9 @@
+## [1.4.0](https://github.com/nibih/morphe-patches/compare/v1.3.0...v1.4.0) (2026-12-16)
+
+### ✨ New Features
+
+* upgrade Better widgets with themes and 4x2 dashboard, expand tracker blocking, and add Custom app name ([715db51](https://github.com/nibih/morphe-patches/commit/715db5148fea4df2a82cc9bdb585a4b500319964))
+
 ## [1.3.0](https://github.com/nibih/morphe-patches/compare/v1.2.1...v1.3.0) (2026-12-16)
 
 ### ✨ New Features
