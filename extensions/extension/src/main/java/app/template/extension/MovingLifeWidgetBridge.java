@@ -34,6 +34,29 @@ public class MovingLifeWidgetBridge {
     private static final String KEY_DATE = "latest_date";
     private static final String KEY_HISTORY = "weight_history";
     private static final String KEY_FIRST_PATCH_TS = "first_patch_ts_sec";
+    private static final String KEY_LATEST_TS = "insights_latest_ts_sec";
+    private static final String KEY_META_AGE = "ins_meta_age";
+    private static final String KEY_BONE_AGE = "ins_bone_age";
+    private static final String KEY_MUSCLE_AGE = "ins_muscle_age";
+    private static final String KEY_BODY_SCORE = "ins_body_score";
+    private static final String KEY_NORM_FFMI = "ins_norm_ffmi";
+    private static final String KEY_SMI = "ins_smi";
+    private static final String KEY_CI = "ins_ci";
+    private static final String KEY_BSA = "ins_bsa";
+    private static final String KEY_HR_LOW = "ins_hr_low";
+    private static final String KEY_HR_HIGH = "ins_hr_high";
+    private static final String KEY_WATER_PCT = "ins_water_pct";
+    private static final String KEY_PROTEIN_PCT = "ins_protein_pct";
+    private static final String KEY_BONE_PCT = "ins_bone_pct";
+    private static final String KEY_FFM_KG = "ins_ffm_kg";
+    private static final String KEY_AMR = "ins_amr";
+    private static final String KEY_CHRONO_AGE = "ins_chrono_age";
+    private static final String KEY_PLAN_W_START = "plan_w_start";
+    private static final String KEY_PLAN_W_TARGET = "plan_w_target";
+    private static final String KEY_PLAN_F_START = "plan_f_start";
+    private static final String KEY_PLAN_F_TARGET = "plan_f_target";
+    private static final String KEY_PLAN_START_SEC = "plan_start_sec";
+    private static final String KEY_PLAN_END_SEC = "plan_end_sec";
 
     private static final DateTimeFormatter SHORT_DATE = DateTimeFormatter.ofPattern("MMM d", Locale.US);
     private static volatile Context appContext;
@@ -67,6 +90,180 @@ public class MovingLifeWidgetBridge {
             recordMeasurement(weightKg, fatPct, musclePct, bmi, bmr);
         } catch (Throwable ignored) {
         }
+    }
+
+    public static void recordInsights(
+            long tsSec,
+            int chronoAge,
+            int metabolicAge,
+            int boneAge,
+            int muscleAge,
+            int bodyScore,
+            float normFfmi,
+            float smi,
+            float cardiacIndex,
+            float bsa,
+            int hrLow,
+            int hrHigh,
+            float waterPct,
+            float proteinPct,
+            float bonePct,
+            float ffmKg,
+            int amr
+    ) {
+        Context ctx = appContext;
+        if (ctx == null) return;
+        try {
+            SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            long prevTs = prefs.getLong(KEY_LATEST_TS, 0L);
+            if (tsSec > 0L && prevTs > 0L && tsSec < prevTs) return;
+            long effectiveTs = tsSec > 0L ? tsSec : (System.currentTimeMillis() / 1000L);
+
+            prefs.edit()
+                    .putLong(KEY_LATEST_TS, effectiveTs)
+                    .putInt(KEY_CHRONO_AGE, chronoAge)
+                    .putInt(KEY_META_AGE, metabolicAge)
+                    .putInt(KEY_BONE_AGE, boneAge)
+                    .putInt(KEY_MUSCLE_AGE, muscleAge)
+                    .putInt(KEY_BODY_SCORE, bodyScore)
+                    .putFloat(KEY_NORM_FFMI, normFfmi)
+                    .putFloat(KEY_SMI, smi)
+                    .putFloat(KEY_CI, cardiacIndex)
+                    .putFloat(KEY_BSA, bsa)
+                    .putInt(KEY_HR_LOW, hrLow)
+                    .putInt(KEY_HR_HIGH, hrHigh)
+                    .putFloat(KEY_WATER_PCT, waterPct)
+                    .putFloat(KEY_PROTEIN_PCT, proteinPct)
+                    .putFloat(KEY_BONE_PCT, bonePct)
+                    .putFloat(KEY_FFM_KG, ffmKg)
+                    .putInt(KEY_AMR, amr)
+                    .apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void recordActivePlan(
+            float wStart,
+            float wTarget,
+            float fStart,
+            float fTarget,
+            long startSec,
+            long endSec
+    ) {
+        Context ctx = appContext;
+        if (ctx == null) return;
+        try {
+            ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                    .putFloat(KEY_PLAN_W_START, wStart)
+                    .putFloat(KEY_PLAN_W_TARGET, wTarget)
+                    .putFloat(KEY_PLAN_F_START, fStart)
+                    .putFloat(KEY_PLAN_F_TARGET, fTarget)
+                    .putLong(KEY_PLAN_START_SEC, startSec)
+                    .putLong(KEY_PLAN_END_SEC, endSec)
+                    .apply();
+            MovingLifeWeightWidgetProvider.updateAll(ctx);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static final class InsightsSnapshot {
+        public final float weightKg;
+        public final float fatPct;
+        public final float bmi;
+        public final int bmr;
+        public final int amr;
+        public final int chronoAge;
+        public final int metabolicAge;
+        public final int boneAge;
+        public final int muscleAge;
+        public final int bodyScore;
+        public final float normFfmi;
+        public final float smi;
+        public final float cardiacIndex;
+        public final float bsa;
+        public final int hrLow;
+        public final int hrHigh;
+        public final float waterPct;
+        public final float proteinPct;
+        public final float bonePct;
+        public final float ffmKg;
+        public final float planWeightStart;
+        public final float planWeightTarget;
+        public final float planFatStart;
+        public final float planFatTarget;
+        public final long planStartSec;
+        public final long planEndSec;
+        public final List<Float> history;
+
+        InsightsSnapshot(
+                float weightKg, float fatPct, float bmi, int bmr, int amr,
+                int chronoAge, int metabolicAge, int boneAge, int muscleAge, int bodyScore,
+                float normFfmi, float smi, float cardiacIndex, float bsa,
+                int hrLow, int hrHigh, float waterPct, float proteinPct, float bonePct, float ffmKg,
+                float planWeightStart, float planWeightTarget, float planFatStart, float planFatTarget,
+                long planStartSec, long planEndSec, List<Float> history
+        ) {
+            this.weightKg = weightKg;
+            this.fatPct = fatPct;
+            this.bmi = bmi;
+            this.bmr = bmr;
+            this.amr = amr;
+            this.chronoAge = chronoAge;
+            this.metabolicAge = metabolicAge;
+            this.boneAge = boneAge;
+            this.muscleAge = muscleAge;
+            this.bodyScore = bodyScore;
+            this.normFfmi = normFfmi;
+            this.smi = smi;
+            this.cardiacIndex = cardiacIndex;
+            this.bsa = bsa;
+            this.hrLow = hrLow;
+            this.hrHigh = hrHigh;
+            this.waterPct = waterPct;
+            this.proteinPct = proteinPct;
+            this.bonePct = bonePct;
+            this.ffmKg = ffmKg;
+            this.planWeightStart = planWeightStart;
+            this.planWeightTarget = planWeightTarget;
+            this.planFatStart = planFatStart;
+            this.planFatTarget = planFatTarget;
+            this.planStartSec = planStartSec;
+            this.planEndSec = planEndSec;
+            this.history = history;
+        }
+    }
+
+    public static InsightsSnapshot readInsightsSnapshot(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        return new InsightsSnapshot(
+                prefs.getFloat(KEY_WEIGHT, 0f),
+                prefs.getFloat(KEY_FAT, 0f),
+                prefs.getFloat(KEY_BMI, 0f),
+                prefs.getInt(KEY_BMR, 0),
+                prefs.getInt(KEY_AMR, 0),
+                prefs.getInt(KEY_CHRONO_AGE, 0),
+                prefs.getInt(KEY_META_AGE, 0),
+                prefs.getInt(KEY_BONE_AGE, 0),
+                prefs.getInt(KEY_MUSCLE_AGE, 0),
+                prefs.getInt(KEY_BODY_SCORE, 0),
+                prefs.getFloat(KEY_NORM_FFMI, 0f),
+                prefs.getFloat(KEY_SMI, 0f),
+                prefs.getFloat(KEY_CI, 0f),
+                prefs.getFloat(KEY_BSA, 0f),
+                prefs.getInt(KEY_HR_LOW, 0),
+                prefs.getInt(KEY_HR_HIGH, 0),
+                prefs.getFloat(KEY_WATER_PCT, 0f),
+                prefs.getFloat(KEY_PROTEIN_PCT, 0f),
+                prefs.getFloat(KEY_BONE_PCT, 0f),
+                prefs.getFloat(KEY_FFM_KG, 0f),
+                prefs.getFloat(KEY_PLAN_W_START, 0f),
+                prefs.getFloat(KEY_PLAN_W_TARGET, 0f),
+                prefs.getFloat(KEY_PLAN_F_START, 0f),
+                prefs.getFloat(KEY_PLAN_F_TARGET, 0f),
+                prefs.getLong(KEY_PLAN_START_SEC, 0L),
+                prefs.getLong(KEY_PLAN_END_SEC, 0L),
+                parseHistory(prefs.getString(KEY_HISTORY, null))
+        );
     }
 
     public static void recordMeasurement(float weightKg, float fatPct, float musclePct, float bmi, int bmr) {
@@ -150,6 +347,13 @@ public class MovingLifeWidgetBridge {
             if (muscle > 0f) parts.add(String.format(Locale.US, "Muscle %.1f%%", muscle));
             if (bmi > 0f) parts.add(String.format(Locale.US, "BMI %.1f", bmi));
             if (bmr > 0) parts.add(bmr + " kcal");
+
+            float pStart = prefs.getFloat(KEY_PLAN_W_START, 0f);
+            float pTarget = prefs.getFloat(KEY_PLAN_W_TARGET, 0f);
+            if (pTarget > 10f && Math.abs(pStart - pTarget) >= 0.2f) {
+                float pct = Math.max(0f, Math.min(100f, ((pStart - w) / (pStart - pTarget)) * 100f));
+                date = String.format(Locale.US, "Goal %.1f kg \u00B7 %.0f%%", pTarget, pct);
+            }
 
             StringBuilder metrics = new StringBuilder();
             for (int i = 0; i < parts.size(); i++) {
