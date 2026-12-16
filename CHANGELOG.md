@@ -1,3 +1,9 @@
+## [1.10.0](https://github.com/nibih/morphe-patches/compare/v1.9.0...v1.10.0) (2026-12-16)
+
+### ✨ New Features
+
+* add 6 body ages, sex/age percentiles, symmetry, bloat index, and fun comparisons ([48d2d0d](https://github.com/nibih/morphe-patches/commit/48d2d0ddf696018b5a178ce26814fe806bbda0b3))
+
 ## [1.9.0](https://github.com/nibih/morphe-patches/compare/v1.8.1...v1.9.0) (2026-12-16)
 
 ### ✨ New Features
