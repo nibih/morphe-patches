@@ -122,16 +122,43 @@ public class MovingLifePlansBridge {
         root.setPadding(dp(activity, 18), dp(activity, 16), dp(activity, 18), dp(activity, 16));
         scroll.addView(root);
 
-        addSectionHeader(activity, root, "BODY AGES & SCORE", mutedColor);
+        addSectionHeader(activity, root, "6 BODY AGES & SCORE", mutedColor);
         if (s.weightKg <= 5f) {
             addTile(activity, root, tileColor, textColor, mutedColor,
                     "No weigh-in synced yet",
-                    "Step on your scale or open History once to populate Body Ages, Cardiac Index, and Plan Coach.");
+                    "Step on your scale or open History once to populate Body Ages, Cardiac Index, Benchmarks, and Plan Coach.");
         } else {
+            int overallBodyAge = s.bodyAge > 0 ? s.bodyAge : s.metabolicAge;
+            int ageDiff = overallBodyAge - s.chronoAge;
+            String ageDeltaStr = ageDiff == 0 ? "Same as real age" : (ageDiff < 0 ? ((-ageDiff) + " yrs younger") : (ageDiff + " yrs older"));
+            addTile(activity, root, tileColor, accentColor, textColor,
+                    String.format(Locale.US, "Body Score: %d / 100   \u00B7   Body Age: %d yrs (%s)",
+                            s.bodyScore, overallBodyAge, ageDeltaStr),
+                    String.format(Locale.US, "Metabolic: %d yrs   \u00B7   Muscle: %d yrs   \u00B7   Bone: %d yrs\nHydration: %d yrs   \u00B7   Cardio: %d yrs   \u00B7   Real: %d yrs",
+                            s.metabolicAge, s.muscleAge, s.boneAge, s.hydrationAge, s.cardioAge, s.chronoAge));
+
+            addSectionHeader(activity, root, "COMPARATIVE BENCHMARKS & ARCHETYPE", mutedColor);
+            String archetype = classifyArchetype(s.fatPct, s.normFfmi, s.sex);
+            float ffmiCeiling = s.sex == 1 ? 25.0f : 21.0f;
+            int ceilingPct = Math.max(10, Math.min(100, Math.round((s.normFfmi / ffmiCeiling) * 100f)));
             addTile(activity, root, tileColor, textColor, mutedColor,
-                    String.format(Locale.US, "Body Score: %d / 100   \u00B7   Chronological: %d yrs", s.bodyScore, s.chronoAge),
-                    String.format(Locale.US, "Metabolic Age: %d yrs   \u00B7   Bone Age: %d yrs   \u00B7   Muscle Age: %d yrs",
-                            s.metabolicAge, s.boneAge, s.muscleAge));
+                    String.format(Locale.US, "Archetype: %s   \u00B7   Muscle/Fat Ratio: %.2fx",
+                            archetype, s.muscleToFatRatio),
+                    String.format(Locale.US, "Leaner than %d%% of peers (Top %d%%)   \u00B7   FFMI Top %d%% (%d%% of nat. ceiling)\nDaily Hydration Target: %.1f L/day",
+                            100 - s.bodyFatPercentile, s.bodyFatPercentile, s.ffmiPercentile, ceilingPct, s.waterTargetL));
+
+            addSectionHeader(activity, root, "SYMMETRY, WATER RETENTION & FUN FACTS", mutedColor);
+            String bloatStatus = s.ecwTbwRatio <= 0.375f ? "Very lean / dry"
+                    : (s.ecwTbwRatio <= 0.392f ? "Balanced hydration" : "Holding extra water");
+            String symLine = (s.armSymPct > 0f && s.legSymPct > 0f)
+                    ? String.format(Locale.US, "Arm Symmetry: %.1f%%   \u00B7   Leg Symmetry: %.1f%%", s.armSymPct, s.legSymPct)
+                    : "Segmental Symmetry: Weigh in with 8-electrode handle for L/R balance";
+            int tdeeEst = s.amr > 0 ? s.amr : Math.round(s.bmr * 1.375f);
+            float walkHours = tdeeEst / 280.0f;
+            String funLine = String.format(Locale.US, "Daily burn (%d kcal) \u2248 %.1f hrs of brisk walking", tdeeEst, walkHours);
+            addTile(activity, root, tileColor, textColor, mutedColor,
+                    String.format(Locale.US, "Water Retention (ECW/TBW): %.3f (%s)", s.ecwTbwRatio, bloatStatus),
+                    symLine + "\n" + funLine);
 
             addSectionHeader(activity, root, "CLINICAL PHYSIOLOGY", mutedColor);
             addTile(activity, root, tileColor, textColor, mutedColor,
@@ -181,6 +208,17 @@ public class MovingLifePlansBridge {
                 .setView(scroll)
                 .setPositiveButton("Close", null)
                 .show();
+    }
+
+    private static String classifyArchetype(float fatPct, float normFfmi, int sex) {
+        float leanCut = sex == 1 ? 15.0f : 23.0f;
+        float modCut = sex == 1 ? 21.0f : 29.0f;
+        float highMuscle = sex == 1 ? 20.0f : 16.8f;
+        if (fatPct <= leanCut && normFfmi >= highMuscle) return "Lean Athletic";
+        if (fatPct <= leanCut) return "Endurance / Shredded";
+        if (normFfmi >= highMuscle && fatPct <= modCut) return "Muscular Build";
+        if (fatPct <= modCut) return "Balanced Fit";
+        return "Recomp Opportunity";
     }
 
     private static String computeProjectionLine(List<Float> hist, float currentW, float targetW, long endSec) {

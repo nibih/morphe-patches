@@ -314,6 +314,12 @@ public class MovingLifeAccuracyBridge {
             );
 
             float muscleRate = invokeFloatGetter(sWeightObj, "getMuscle", 0f);
+            float muscleKgEst = muscleRate > 1f ? (weightKg * muscleRate / 100f) : (newFfmKg * 0.78f);
+            publishExtendedComparisons(
+                    tsSec, null, false, weightKg, newFatRate, muscleKgEst,
+                    newFfmKg, comp[0], 0f, age, sex, actLevel, normFfmi, ci, vfal, exactBmi, bodyAge
+            );
+
             MovingLifeWidgetBridge.seedIfEmpty(weightKg, round1(newFatRate), muscleRate, exactBmi, bmrInt);
         } catch (Throwable ignored) {
         }
@@ -409,8 +415,9 @@ public class MovingLifeAccuracyBridge {
         setField(resObj, "bhBodyScore", bodyScore);
         setField(resObj, "bhBodyAge", bodyAge);
 
+        long nowSec = System.currentTimeMillis() / 1000L;
         MovingLifeWidgetBridge.recordInsights(
-                System.currentTimeMillis() / 1000L,
+                nowSec,
                 age, metaAge, boneAge, muscleAge, bodyScore,
                 normFfmi, smi, ci, bsa, hrLow, hrHigh,
                 round1((waterKg / weightKg) * 100f),
@@ -419,6 +426,101 @@ public class MovingLifeAccuracyBridge {
                 round2(ffmKg),
                 amrInt
         );
+
+        float muscleKg = getFloatField(resObj, "bhMuscleKg", ffmKg * 0.78f);
+        float ecwKg = isEight ? getFloatField(resObj, "bhWaterECWKg", 0f) : 0f;
+        publishExtendedComparisons(
+                nowSec, resObj, isEight, weightKg, fatRate, muscleKg,
+                ffmKg, waterKg, ecwKg, age, sex, actLevel, normFfmi, ci, vfal, exactBmi, bodyAge
+        );
+    }
+
+    private static void publishExtendedComparisons(
+            long tsSec,
+            Object resObj,
+            boolean isEight,
+            float weightKg,
+            float fatRate,
+            float muscleKg,
+            float ffmKg,
+            float waterKg,
+            float ecwKg,
+            int age,
+            int sex,
+            int actLevel,
+            float normFfmi,
+            float ci,
+            int vfal,
+            float bmi,
+            int bodyAge
+    ) {
+        float ecwTbw = (ecwKg > 0.5f && waterKg > 1f) ? clamp(ecwKg / waterKg, 0.30f, 0.48f) : 0.382f;
+        int hydrationAge = computeHydrationAge(age, waterKg / Math.max(ffmKg, 5f), ecwTbw);
+        int cardioAge = computeCardioAge(age, ci, vfal, bmi, sex);
+
+        float armSym = -1f;
+        float legSym = -1f;
+        if (isEight && resObj != null) {
+            float lArm = getFloatField(resObj, "bhMuscleKgLeftArm", 0f);
+            float rArm = getFloatField(resObj, "bhMuscleKgRightArm", 0f);
+            if (lArm > 0.2f && rArm > 0.2f) {
+                armSym = round1((Math.min(lArm, rArm) / Math.max(lArm, rArm)) * 100f);
+            }
+            float lLeg = getFloatField(resObj, "bhMuscleKgLeftLeg", 0f);
+            float rLeg = getFloatField(resObj, "bhMuscleKgRightLeg", 0f);
+            if (lLeg > 0.5f && rLeg > 0.5f) {
+                legSym = round1((Math.min(lLeg, rLeg) / Math.max(lLeg, rLeg)) * 100f);
+            }
+        }
+
+        float fatKg = Math.max(1f, weightKg * (fatRate / 100f));
+        float mfr = round2(muscleKg / fatKg);
+        int fatPctile = computeBodyFatTopPercentile(fatRate, age, sex);
+        int ffmiPctile = computeFfmiTopPercentile(normFfmi, sex);
+        float waterTargetL = round1(Math.max(1.5f, Math.min(5.0f, weightKg * (0.033f + actLevel * 0.004f))));
+
+        MovingLifeWidgetBridge.recordExtendedComparisons(
+                tsSec, sex, bodyAge, hydrationAge, cardioAge,
+                round3(ecwTbw), armSym, legSym, mfr, fatPctile, ffmiPctile, waterTargetL
+        );
+    }
+
+    private static int computeHydrationAge(int age, float ffmHydration, float ecwTbw) {
+        int safeAge = Math.max(16, Math.min(85, age));
+        double hydDelta = (0.732 - ffmHydration) * 90.0;
+        double ecwDelta = (ecwTbw - 0.380) * 140.0;
+        return Math.max(16, Math.min(85, (int) Math.round(safeAge + hydDelta + ecwDelta)));
+    }
+
+    private static int computeCardioAge(int age, float ci, int vfal, float bmi, int sex) {
+        int safeAge = Math.max(16, Math.min(85, age));
+        double expectedCi = (sex == 1 ? 3.25 : 3.05) - Math.max(0, safeAge - 25) * 0.012;
+        double ciDelta = (expectedCi - ci) * 10.0;
+        double vfalDelta = (vfal - 7) * 0.65;
+        double bmiDelta = Math.max(0f, bmi - 25f) * 0.5;
+        return Math.max(16, Math.min(85, (int) Math.round(safeAge + ciDelta + vfalDelta + bmiDelta)));
+    }
+
+    private static int computeBodyFatTopPercentile(float fatRate, int age, int sex) {
+        // Approximate NHANES age/sex median body fat % & spread -> Top X% (lower fat = better rank)
+        float median = (sex == 1 ? 23.0f : 33.0f) + Math.max(0, age - 25) * 0.12f;
+        float sd = sex == 1 ? 6.5f : 7.5f;
+        double z = (fatRate - median) / sd;
+        int pct = (int) Math.round(50.0 * (1.0 + Math.tanh(0.79788 * z)));
+        return Math.max(1, Math.min(99, pct));
+    }
+
+    private static int computeFfmiTopPercentile(float normFfmi, int sex) {
+        // Higher FFMI = better rank (Top 1% .. Top 99%)
+        float median = sex == 1 ? 18.6f : 15.2f;
+        float sd = sex == 1 ? 1.8f : 1.5f;
+        double z = (median - normFfmi) / sd;
+        int pct = (int) Math.round(50.0 * (1.0 + Math.tanh(0.79788 * z)));
+        return Math.max(1, Math.min(99, pct));
+    }
+
+    private static float round3(float v) {
+        return Math.round(v * 1000f) / 1000f;
     }
 
     private static float defaultBoneKg(float ffmKg, int sex) {

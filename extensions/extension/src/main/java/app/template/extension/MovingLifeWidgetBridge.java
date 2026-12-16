@@ -51,6 +51,17 @@ public class MovingLifeWidgetBridge {
     private static final String KEY_FFM_KG = "ins_ffm_kg";
     private static final String KEY_AMR = "ins_amr";
     private static final String KEY_CHRONO_AGE = "ins_chrono_age";
+    private static final String KEY_BODY_AGE = "ins_body_age";
+    private static final String KEY_SEX = "ins_sex";
+    private static final String KEY_HYD_AGE = "ins_hyd_age";
+    private static final String KEY_CARDIO_AGE = "ins_cardio_age";
+    private static final String KEY_ECW_TBW = "ins_ecw_tbw";
+    private static final String KEY_ARM_SYM = "ins_arm_sym";
+    private static final String KEY_LEG_SYM = "ins_leg_sym";
+    private static final String KEY_MFR = "ins_mfr";
+    private static final String KEY_FAT_PCTILE = "ins_fat_pctile";
+    private static final String KEY_FFMI_PCTILE = "ins_ffmi_pctile";
+    private static final String KEY_WATER_TARGET_L = "ins_water_target_l";
     private static final String KEY_PLAN_W_START = "plan_w_start";
     private static final String KEY_PLAN_W_TARGET = "plan_w_target";
     private static final String KEY_PLAN_F_START = "plan_f_start";
@@ -142,6 +153,44 @@ public class MovingLifeWidgetBridge {
         }
     }
 
+    public static void recordExtendedComparisons(
+            long tsSec,
+            int sex,
+            int bodyAge,
+            int hydrationAge,
+            int cardioAge,
+            float ecwTbwRatio,
+            float armSymPct,
+            float legSymPct,
+            float muscleToFatRatio,
+            int bodyFatPercentile,
+            int ffmiPercentile,
+            float waterTargetL
+    ) {
+        Context ctx = appContext;
+        if (ctx == null) return;
+        try {
+            SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            long prevTs = prefs.getLong(KEY_LATEST_TS, 0L);
+            if (tsSec > 0L && prevTs > 0L && tsSec < prevTs) return;
+
+            prefs.edit()
+                    .putInt(KEY_SEX, sex)
+                    .putInt(KEY_BODY_AGE, bodyAge)
+                    .putInt(KEY_HYD_AGE, hydrationAge)
+                    .putInt(KEY_CARDIO_AGE, cardioAge)
+                    .putFloat(KEY_ECW_TBW, ecwTbwRatio)
+                    .putFloat(KEY_ARM_SYM, armSymPct)
+                    .putFloat(KEY_LEG_SYM, legSymPct)
+                    .putFloat(KEY_MFR, muscleToFatRatio)
+                    .putInt(KEY_FAT_PCTILE, bodyFatPercentile)
+                    .putInt(KEY_FFMI_PCTILE, ffmiPercentile)
+                    .putFloat(KEY_WATER_TARGET_L, waterTargetL)
+                    .apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static void recordActivePlan(
             float wStart,
             float wTarget,
@@ -187,6 +236,17 @@ public class MovingLifeWidgetBridge {
         public final float proteinPct;
         public final float bonePct;
         public final float ffmKg;
+        public final int sex;
+        public final int bodyAge;
+        public final int hydrationAge;
+        public final int cardioAge;
+        public final float ecwTbwRatio;
+        public final float armSymPct;
+        public final float legSymPct;
+        public final float muscleToFatRatio;
+        public final int bodyFatPercentile;
+        public final int ffmiPercentile;
+        public final float waterTargetL;
         public final float planWeightStart;
         public final float planWeightTarget;
         public final float planFatStart;
@@ -200,6 +260,9 @@ public class MovingLifeWidgetBridge {
                 int chronoAge, int metabolicAge, int boneAge, int muscleAge, int bodyScore,
                 float normFfmi, float smi, float cardiacIndex, float bsa,
                 int hrLow, int hrHigh, float waterPct, float proteinPct, float bonePct, float ffmKg,
+                int sex, int bodyAge, int hydrationAge, int cardioAge,
+                float ecwTbwRatio, float armSymPct, float legSymPct, float muscleToFatRatio,
+                int bodyFatPercentile, int ffmiPercentile, float waterTargetL,
                 float planWeightStart, float planWeightTarget, float planFatStart, float planFatTarget,
                 long planStartSec, long planEndSec, List<Float> history
         ) {
@@ -223,6 +286,17 @@ public class MovingLifeWidgetBridge {
             this.proteinPct = proteinPct;
             this.bonePct = bonePct;
             this.ffmKg = ffmKg;
+            this.sex = sex;
+            this.bodyAge = bodyAge;
+            this.hydrationAge = hydrationAge;
+            this.cardioAge = cardioAge;
+            this.ecwTbwRatio = ecwTbwRatio;
+            this.armSymPct = armSymPct;
+            this.legSymPct = legSymPct;
+            this.muscleToFatRatio = muscleToFatRatio;
+            this.bodyFatPercentile = bodyFatPercentile;
+            this.ffmiPercentile = ffmiPercentile;
+            this.waterTargetL = waterTargetL;
             this.planWeightStart = planWeightStart;
             this.planWeightTarget = planWeightTarget;
             this.planFatStart = planFatStart;
@@ -256,6 +330,17 @@ public class MovingLifeWidgetBridge {
                 prefs.getFloat(KEY_PROTEIN_PCT, 0f),
                 prefs.getFloat(KEY_BONE_PCT, 0f),
                 prefs.getFloat(KEY_FFM_KG, 0f),
+                prefs.getInt(KEY_SEX, 1),
+                prefs.getInt(KEY_BODY_AGE, 0),
+                prefs.getInt(KEY_HYD_AGE, 0),
+                prefs.getInt(KEY_CARDIO_AGE, 0),
+                prefs.getFloat(KEY_ECW_TBW, 0.382f),
+                prefs.getFloat(KEY_ARM_SYM, -1f),
+                prefs.getFloat(KEY_LEG_SYM, -1f),
+                prefs.getFloat(KEY_MFR, 0f),
+                prefs.getInt(KEY_FAT_PCTILE, 50),
+                prefs.getInt(KEY_FFMI_PCTILE, 50),
+                prefs.getFloat(KEY_WATER_TARGET_L, 2.5f),
                 prefs.getFloat(KEY_PLAN_W_START, 0f),
                 prefs.getFloat(KEY_PLAN_W_TARGET, 0f),
                 prefs.getFloat(KEY_PLAN_F_START, 0f),
