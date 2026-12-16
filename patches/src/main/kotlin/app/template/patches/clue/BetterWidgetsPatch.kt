@@ -2,15 +2,24 @@ package app.template.patches.clue
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.patch.stringOption
 import app.template.patches.shared.Constants.CLUE_COMPATIBILITY
 import com.android.tools.smali.dexlib2.AccessFlags
+import com.android.tools.smali.dexlib2.iface.ClassDef
+import com.android.tools.smali.dexlib2.iface.Method
 import org.w3c.dom.Element
 
 private const val WIDGET_BRIDGE_CLASS = "Lapp/template/extension/ClueWidgetBridge;"
+
+private val WidgetThemeGetterFingerprint = Fingerprint(
+    custom = { method: Method, classDef: ClassDef ->
+        classDef.type == WIDGET_BRIDGE_CLASS && method.name == "readTheme"
+    },
+)
 
 private val WidgetMainActivityOnCreateFingerprint = Fingerprint(
     definingClass = "Lcom/helloclue/ui/MainActivity;",
@@ -495,14 +504,9 @@ val clueBetterWidgetsPatch = bytecodePatch(
                 val themeKey = widgetTheme ?: "clue"
                 val palette = paletteFor(themeKey)
 
-                // Write custom widget drawables, layouts, theme string, and provider info XMLs (leave built-in widgets untouched).
+                // Write custom widget drawables, layouts, and provider info XMLs (leave built-in widgets untouched).
                 val resDir = this["res", false]
                 mapOf(
-                    "values/clue_widget_theme.xml" to """<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="clue_better_widget_theme">$themeKey</string>
-</resources>
-""",
                     "drawable/clue_better_widget_bg.xml" to buildWidgetBgXml(palette),
                     "drawable/clue_better_widget_badge_bg.xml" to buildWidgetBadgeBgXml(palette),
                     "layout/clue_compact_widget.xml" to buildCompactLayoutXml(palette),
@@ -571,6 +575,15 @@ val clueBetterWidgetsPatch = bytecodePatch(
         WidgetMainActivityOnCreateFingerprint.methodOrNull?.addInstruction(
             0,
             "invoke-static/range { p0 .. p0 }, $WIDGET_BRIDGE_CLASS->init(Landroid/content/Context;)V",
+        )
+
+        val themeKey = widgetTheme ?: "clue"
+        WidgetThemeGetterFingerprint.methodOrNull?.addInstructions(
+            0,
+            """
+                const-string v0, "$themeKey"
+                return-object v0
+            """.trimIndent(),
         )
 
         CurrentCycleResponseConstructorFingerprint.methodOrNull?.apply {

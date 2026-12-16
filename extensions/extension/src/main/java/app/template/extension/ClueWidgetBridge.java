@@ -209,16 +209,7 @@ public class ClueWidgetBridge {
     }
 
     public static String readTheme(Context context) {
-        try {
-            String pkg = context.getPackageName();
-            int id = context.getResources().getIdentifier("clue_better_widget_theme", "string", pkg);
-            if (id != 0) {
-                String val = context.getString(id);
-                if (val != null && !val.isEmpty()) return val;
-            }
-        } catch (Throwable ignored) {
-        }
-        return "clue";
+        return "clue"; // Patched at build time by BetterWidgetsPatch.
     }
 
     public static final class Snapshot {
