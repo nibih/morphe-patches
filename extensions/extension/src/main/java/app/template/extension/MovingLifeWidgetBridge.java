@@ -80,10 +80,143 @@ public class MovingLifeWidgetBridge {
     private static final DateTimeFormatter SHORT_DATE = DateTimeFormatter.ofPattern("MMM d", Locale.US);
     private static volatile Context appContext;
     private static volatile long firstPatchTsSec = 0L;
+    private static volatile List<UserProfile> cachedProfiles = new ArrayList<>();
+    private static volatile UserProfile activeProfile = null;
+    private static volatile List<WeighInEntry> cachedHistory = new ArrayList<>();
+    private static volatile TapeSnapshot dbTapeSnapshot = null;
+    private static volatile int unclaimedCount = 0;
+    private static volatile int latestHeartRate = 0;
+    private static volatile float latestHeightCm = 170f;
+
+    public static final class UserProfile {
+        public final String userId;
+        public final String name;
+        public final int sex;
+        public final float heightCm;
+        public final int age;
+        public final int activity;
+        public final boolean imperial;
+        public final boolean primary;
+
+        UserProfile(String userId, String name, int sex, float heightCm, int age, int activity, boolean imperial, boolean primary) {
+            this.userId = userId;
+            this.name = name;
+            this.sex = sex;
+            this.heightCm = heightCm;
+            this.age = age;
+            this.activity = activity;
+            this.imperial = imperial;
+            this.primary = primary;
+        }
+    }
+
+    public static final class WeighInEntry {
+        public final long tsSec;
+        public final float weightKg;
+        public final float fatPct;
+        public final float leanKg;
+        public final float bmi;
+        public final int bmr;
+        public final float waterPct;
+        public final float musclePct;
+        public final float boneKg;
+        public final int heartRate;
+
+        WeighInEntry(long tsSec, float weightKg, float fatPct, float leanKg, float bmi, int bmr,
+                     float waterPct, float musclePct, float boneKg, int heartRate) {
+            this.tsSec = tsSec;
+            this.weightKg = weightKg;
+            this.fatPct = fatPct;
+            this.leanKg = leanKg;
+            this.bmi = bmi;
+            this.bmr = bmr;
+            this.waterPct = waterPct;
+            this.musclePct = musclePct;
+            this.boneKg = boneKg;
+            this.heartRate = heartRate;
+        }
+    }
+
+    public static final class TapeSnapshot {
+        public final float neck, shoulder, chest, waist, hip;
+        public final float leftArm, rightArm, leftThigh, rightThigh, leftCalf, rightCalf;
+        public final boolean hasAny;
+
+        TapeSnapshot(float neck, float shoulder, float chest, float waist, float hip,
+                     float leftArm, float rightArm, float leftThigh, float rightThigh, float leftCalf, float rightCalf) {
+            this.neck = neck;
+            this.shoulder = shoulder;
+            this.chest = chest;
+            this.waist = waist;
+            this.hip = hip;
+            this.leftArm = leftArm;
+            this.rightArm = rightArm;
+            this.leftThigh = leftThigh;
+            this.rightThigh = rightThigh;
+            this.leftCalf = leftCalf;
+            this.rightCalf = rightCalf;
+            this.hasAny = neck > 5f || waist > 20f || hip > 20f || chest > 20f || leftArm > 5f || leftThigh > 10f;
+        }
+    }
+
+    public static List<UserProfile> getProfiles() { return cachedProfiles; }
+    public static UserProfile getActiveProfile() { return activeProfile; }
+    public static List<WeighInEntry> getRichHistory() { return cachedHistory; }
+    public static int getUnclaimedCount() { return unclaimedCount; }
+    public static int getLatestHeartRate() { return latestHeartRate; }
+    public static float getLatestHeightCm() { return latestHeightCm; }
+    public static Context getAppContext() { return appContext; }
+
+    public static boolean hasExistingLocalWeights(Context context) {
+        if (context == null) return false;
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            if (prefs.getFloat(KEY_WEIGHT, 0f) > 5f) return true;
+            String[] dbNames = context.databaseList();
+            if (dbNames == null) return false;
+            for (String dbName : dbNames) {
+                if (skipDbName(dbName)) continue;
+                File dbFile = context.getDatabasePath(dbName);
+                if (dbFile == null || !dbFile.isFile() || !dbFile.canRead()) continue;
+                SQLiteDatabase db = null;
+                Cursor c = null;
+                try {
+                    db = SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
+                    if (!hasTable(db, "SWEIGHT")) continue;
+                    c = db.rawQuery("SELECT 1 FROM SWEIGHT WHERE WEIGHT > 5 LIMIT 1", null);
+                    if (c != null && c.moveToFirst()) return true;
+                } catch (Throwable ignored) {
+                } finally {
+                    closeQuiet(c);
+                    closeQuiet(db);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    public static TapeSnapshot getTapeSnapshot(Context ctx) {
+        TapeSnapshot db = dbTapeSnapshot;
+        float[] m = MovingLifePrefs.getManualTape(ctx);
+        float neck = m[0] > 5f ? m[0] : (db != null ? db.neck : 0f);
+        float waist = m[1] > 20f ? m[1] : (db != null ? db.waist : 0f);
+        float hip = m[2] > 20f ? m[2] : (db != null ? db.hip : 0f);
+        float chest = m[3] > 20f ? m[3] : (db != null ? db.chest : 0f);
+        float lArm = m[4] > 5f ? m[4] : (db != null ? db.leftArm : 0f);
+        float rArm = m[4] > 5f ? m[4] : (db != null ? db.rightArm : 0f);
+        float lThigh = m[5] > 10f ? m[5] : (db != null ? db.leftThigh : 0f);
+        float rThigh = m[5] > 10f ? m[5] : (db != null ? db.rightThigh : 0f);
+        float shoulder = db != null ? db.shoulder : 0f;
+        float lCalf = db != null ? db.leftCalf : 0f;
+        float rCalf = db != null ? db.rightCalf : 0f;
+        return new TapeSnapshot(neck, shoulder, chest, waist, hip, lArm, rArm, lThigh, rThigh, lCalf, rCalf);
+    }
 
     public static void init(Context context) {
         if (context == null) return;
         appContext = context.getApplicationContext();
+        MovingLifePrefs.init(appContext);
         try {
             SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             long ts = prefs.getLong(KEY_FIRST_PATCH_TS, 0L);
@@ -97,42 +230,161 @@ public class MovingLifeWidgetBridge {
     }
 
     /**
-     * Immediately bootstraps the last 30 weigh-ins, latest clinical metrics, and active plan
-     * directly from MovingLife's local GreenDAO SQLite databases (read-only), so Fitness Lab
-     * and widgets are 100% populated on first launch with zero waiting or manual syncing.
+     * Immediately bootstraps multi-user profiles, up to 180 weigh-ins, latest clinical metrics,
+     * active plan, circumference tape data, and unclaimed weigh-ins directly from MovingLife's
+     * local GreenDAO SQLite databases (read-only) with zero waiting or manual syncing.
      */
     public static void bootstrapFromLocalDb(Context context) {
+        bootstrapFromLocalDb(context, false);
+    }
+
+    public static void bootstrapFromLocalDb(Context context, boolean forceRecomputeLatest) {
         if (context == null) return;
         init(context);
         try {
             String[] dbNames = context.databaseList();
             if (dbNames == null) return;
+
+            // Pass 1: Load user profiles first so we know which USER_ID to filter by.
+            List<UserProfile> foundProfiles = new ArrayList<>();
             for (String dbName : dbNames) {
-                if (dbName == null || dbName.endsWith("-journal") || dbName.endsWith("-wal") || dbName.endsWith("-shm")) {
-                    continue;
+                if (skipDbName(dbName)) continue;
+                File dbFile = context.getDatabasePath(dbName);
+                if (dbFile == null || !dbFile.isFile() || !dbFile.canRead()) continue;
+                SQLiteDatabase db = null;
+                try {
+                    db = SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
+                    if (hasTable(db, "SUSER_INFO")) {
+                        loadProfilesFromDb(db, foundProfiles);
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    closeQuiet(db);
                 }
+            }
+
+            String activeUid = resolveActiveProfile(context, foundProfiles);
+            if (forceRecomputeLatest) {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                        .remove(KEY_LATEST_TS).remove(KEY_TS_HISTORY).remove(KEY_HISTORY).apply();
+            }
+
+            // Pass 2: Load weights, plan, circumferences, and unclaimed count for the active user.
+            for (String dbName : dbNames) {
+                if (skipDbName(dbName)) continue;
                 File dbFile = context.getDatabasePath(dbName);
                 if (dbFile == null || !dbFile.isFile() || !dbFile.canRead()) continue;
                 SQLiteDatabase db = null;
                 try {
                     db = SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
                     if (hasTable(db, "SWEIGHT")) {
-                        loadWeightsFromDb(db);
+                        loadWeightsFromDb(db, activeUid);
                     }
                     if (hasTable(db, "SUSER_PLAN")) {
-                        loadActivePlanFromDb(db);
+                        loadActivePlanFromDb(db, activeUid);
+                    }
+                    if (hasTable(db, "SCIRCUMFERENCE")) {
+                        loadCircumferenceFromDb(db, activeUid);
+                    }
+                    if (hasTable(db, "SWEIGHT_UNCLAIM")) {
+                        loadUnclaimedCountFromDb(db);
                     }
                 } catch (Throwable ignored) {
                 } finally {
-                    if (db != null) {
-                        try {
-                            db.close();
-                        } catch (Throwable ignored) {
-                        }
-                    }
+                    closeQuiet(db);
                 }
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean skipDbName(String dbName) {
+        return dbName == null || dbName.endsWith("-journal") || dbName.endsWith("-wal") || dbName.endsWith("-shm");
+    }
+
+    private static void closeQuiet(SQLiteDatabase db) {
+        if (db != null) try { db.close(); } catch (Throwable ignored) {}
+    }
+
+    private static void loadProfilesFromDb(SQLiteDatabase db, List<UserProfile> out) {
+        Cursor c = null;
+        try {
+            c = db.rawQuery(
+                    "SELECT USER_ID, NAME, ANOTHER_NAME, SEX, BIRTHDAY, HEIGHT, ACTIVITY, UNIT_SYSTEM, WEIGHT_SYMBOL, PRIMARY_USER, LOGIN " +
+                            "FROM SUSER_INFO WHERE USER_ID IS NOT NULL AND USER_ID != ''",
+                    null
+            );
+            if (c == null) return;
+            while (c.moveToNext()) {
+                String uid = c.getString(0);
+                String name = c.getString(1);
+                String alt = c.getString(2);
+                String display = (name != null && !name.trim().isEmpty()) ? name.trim()
+                        : ((alt != null && !alt.trim().isEmpty()) ? alt.trim() : "Profile");
+                int sex = c.getInt(3);
+                int age = parseAgeFromBirthday(c.getString(4), 28);
+                float h = parseFloatString(c.getString(5), 170f);
+                if (h < 50f || h > 260f) h = 170f;
+                int act = c.isNull(6) ? 1 : c.getInt(6);
+                String unitSys = c.getString(7);
+                String wSym = c.getString(8);
+                boolean imp = (unitSys != null && unitSys.toLowerCase(Locale.US).contains("imp"))
+                        || (wSym != null && wSym.toLowerCase(Locale.US).contains("lb"));
+                boolean prim = c.getInt(9) != 0 || c.getInt(10) != 0;
+                out.add(new UserProfile(uid, display, sex, h, age, act, imp, prim));
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (c != null) try { c.close(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static String resolveActiveProfile(Context ctx, List<UserProfile> profiles) {
+        if (profiles.isEmpty()) return null;
+        cachedProfiles = profiles;
+        String wanted = MovingLifePrefs.getSelectedUserId(ctx);
+        UserProfile picked = null;
+        if (wanted != null && !wanted.isEmpty()) {
+            for (UserProfile p : profiles) {
+                if (wanted.equals(p.userId)) {
+                    picked = p;
+                    break;
+                }
+            }
+        }
+        if (picked == null) {
+            for (UserProfile p : profiles) {
+                if (p.primary) {
+                    picked = p;
+                    break;
+                }
+            }
+        }
+        if (picked == null) picked = profiles.get(0);
+        activeProfile = picked;
+        if (picked.heightCm > 50f) latestHeightCm = picked.heightCm;
+        MovingLifePrefs.initUnitFromDbIfUnset(ctx, picked.imperial);
+        return picked.userId;
+    }
+
+    private static int parseAgeFromBirthday(String bday, int fallback) {
+        if (bday == null || bday.length() < 4) return fallback;
+        try {
+            int year = Integer.parseInt(bday.substring(0, 4));
+            int curYear = LocalDate.now().getYear();
+            int age = curYear - year;
+            return (age >= 10 && age <= 100) ? age : fallback;
+        } catch (Throwable ignored) {
+            return fallback;
+        }
+    }
+
+    private static float parseFloatString(String s, float fallback) {
+        if (s == null || s.isEmpty()) return fallback;
+        try {
+            return Float.parseFloat(s.trim());
+        } catch (Throwable ignored) {
+            return fallback;
         }
     }
 
@@ -148,54 +400,85 @@ public class MovingLifeWidgetBridge {
         }
     }
 
-    private static void loadWeightsFromDb(SQLiteDatabase db) {
+    private static void loadWeightsFromDb(SQLiteDatabase db, String activeUid) {
         Cursor c = null;
         try {
-            c = db.rawQuery(
-                    "SELECT TIMESTAMP, WEIGHT, FAT, MOISTURE, MUSCLE, BONE, BMR, AMR, EXTEND_DATA, LF_RF_IMPEDANCE " +
-                            "FROM SWEIGHT WHERE WEIGHT > 5 ORDER BY TIMESTAMP DESC LIMIT 30",
-                    null
-            );
+            String cols = "SELECT TIMESTAMP, WEIGHT, BMI, FAT, MOISTURE, MUSCLE, BONE, BMR, AMR, HEART_RATE, EXTEND_DATA, LF_RF_IMPEDANCE FROM SWEIGHT ";
+            if (activeUid != null && !activeUid.isEmpty()) {
+                c = db.rawQuery(cols + "WHERE WEIGHT > 5 AND USER_ID = ? ORDER BY TIMESTAMP DESC LIMIT 180", new String[]{activeUid});
+                if (c != null && c.getCount() == 0) {
+                    c.close();
+                    c = null;
+                }
+            }
+            if (c == null) {
+                c = db.rawQuery(cols + "WHERE WEIGHT > 5 ORDER BY TIMESTAMP DESC LIMIT 180", null);
+            }
             if (c == null) return;
+
+            List<WeighInEntry> rev = new ArrayList<>();
             boolean firstRow = true;
+            UserProfile prof = activeProfile;
             while (c.moveToNext()) {
                 long rawTs = c.getLong(0);
                 long tsSec = rawTs > 1_000_000_000_000L ? (rawTs / 1000L) : rawTs;
                 float weight = c.getFloat(1);
                 if (weight <= 5f || weight > 400f) continue;
-                recordHistorySample(tsSec, weight);
+                float bmiCol = c.getFloat(2);
+                float fat = c.getFloat(3);
+                float moisture = c.getFloat(4);
+                float muscle = c.getFloat(5);
+                float bone = c.getFloat(6);
+                float bmr = c.getFloat(7);
+                float amr = c.getFloat(8);
+                int hr = c.getInt(9);
+                String extJson = c.getString(10);
+                double imp = c.getDouble(11);
+
+                int heightCm = prof != null ? Math.round(prof.heightCm) : 170;
+                int age = prof != null ? prof.age : 28;
+                int sex = prof != null ? prof.sex : 1;
+                int activity = prof != null ? prof.activity : 1;
+                if (extJson != null && !extJson.isEmpty()) {
+                    try {
+                        JSONObject j = new JSONObject(extJson);
+                        int h = j.optInt("height", 0);
+                        if (h > 50 && h <= 260) heightCm = h;
+                        int a = j.optInt("age", 0);
+                        if (a >= 10 && a <= 100) age = a;
+                        if (j.has("sex")) sex = j.optInt("sex", sex);
+                        if (j.has("activity")) activity = j.optInt("activity", activity);
+                    } catch (Throwable ignored) {
+                    }
+                }
+
+                float heightM = heightCm / 100f;
+                float exactBmi = Math.round((weight / (heightM * heightM)) * 10f) / 10f;
+                float effFat = (fat > 1f && fat < 75f) ? fat
+                        : Math.max(6f, Math.min(55f, (1.20f * exactBmi) + (0.23f * age) - (10.8f * (sex == 1 ? 1f : 0f)) - 5.4f));
+                float leanKg = Math.max(5f, weight * (1f - effFat / 100f));
+                int effBmr = bmr >= 700f ? Math.round(bmr) : Math.max(700, (int) Math.round(370.0 + 21.6 * leanKg));
+                float effWater = moisture > 15f ? moisture : Math.round((leanKg * 0.732f / weight) * 1000f) / 10f;
+                float effBone = (bone > 0.8f && bone < 8f) ? bone : (leanKg * (sex == 1 ? 0.044f : 0.040f));
+
+                rev.add(new WeighInEntry(tsSec, weight, effFat, leanKg, exactBmi, effBmr, effWater, muscle, effBone, hr));
+                if (rev.size() <= 30) {
+                    recordHistorySample(tsSec, weight);
+                }
+
                 if (firstRow) {
                     firstRow = false;
-                    float fat = c.getFloat(2);
-                    float moisture = c.getFloat(3);
-                    float muscle = c.getFloat(4);
-                    float bone = c.getFloat(5);
-                    float bmr = c.getFloat(6);
-                    float amr = c.getFloat(7);
-                    String extJson = c.getString(8);
-                    double imp = c.getDouble(9);
-
-                    int heightCm = 170;
-                    int age = 28;
-                    int sex = 1;
-                    int activity = 1;
-                    if (extJson != null && !extJson.isEmpty()) {
-                        try {
-                            JSONObject j = new JSONObject(extJson);
-                            int h = j.optInt("height", 0);
-                            if (h > 50 && h <= 260) heightCm = h;
-                            int a = j.optInt("age", 0);
-                            if (a >= 10 && a <= 100) age = a;
-                            if (j.has("sex")) sex = j.optInt("sex", 1);
-                            if (j.has("activity")) activity = j.optInt("activity", 1);
-                        } catch (Throwable ignored) {
-                        }
-                    }
+                    if (hr >= 35 && hr <= 190) latestHeartRate = hr;
+                    latestHeightCm = (float) heightCm;
                     MovingLifeAccuracyBridge.publishFromDbRow(
                             tsSec, weight, fat, moisture, muscle, bone, bmr, amr,
                             heightCm, age, sex, activity, imp
                     );
                 }
+            }
+            if (!rev.isEmpty()) {
+                java.util.Collections.reverse(rev);
+                cachedHistory = rev;
             }
         } catch (Throwable ignored) {
         } finally {
@@ -203,14 +486,20 @@ public class MovingLifeWidgetBridge {
         }
     }
 
-    private static void loadActivePlanFromDb(SQLiteDatabase db) {
+    private static void loadActivePlanFromDb(SQLiteDatabase db, String activeUid) {
         Cursor c = null;
         try {
-            c = db.rawQuery(
-                    "SELECT WEIGHT_START, WEIGHT_TARGET, FAT_START, FAT_TARGET, START_TIME, END_TIME " +
-                            "FROM SUSER_PLAN WHERE COMPLETED = 0 ORDER BY UPDATE_TIME DESC LIMIT 1",
-                    null
-            );
+            String cols = "SELECT WEIGHT_START, WEIGHT_TARGET, FAT_START, FAT_TARGET, START_TIME, END_TIME FROM SUSER_PLAN WHERE COMPLETED = 0 ";
+            if (activeUid != null && !activeUid.isEmpty()) {
+                c = db.rawQuery(cols + "AND USER_ID = ? ORDER BY UPDATE_TIME DESC LIMIT 1", new String[]{activeUid});
+                if (c != null && c.getCount() == 0) {
+                    c.close();
+                    c = null;
+                }
+            }
+            if (c == null) {
+                c = db.rawQuery(cols + "ORDER BY UPDATE_TIME DESC LIMIT 1", null);
+            }
             if (c != null && c.moveToFirst()) {
                 float wStart = c.getFloat(0);
                 float wTarget = c.getFloat(1);
@@ -228,6 +517,51 @@ public class MovingLifeWidgetBridge {
         } finally {
             if (c != null) try { c.close(); } catch (Throwable ignored) {}
         }
+    }
+
+    private static void loadCircumferenceFromDb(SQLiteDatabase db, String activeUid) {
+        Cursor c = null;
+        try {
+            String cols = "SELECT NECK, SHOULDER, CHEST, WAIST, HIP, LEFT_ARM, RIGHT_ARM, LEFT_THIGH, RIGHT_THIGH, LEFT_CALF, RIGHT_CALF FROM SCIRCUMFERENCE ";
+            if (activeUid != null && !activeUid.isEmpty()) {
+                c = db.rawQuery(cols + "WHERE USER_ID = ? ORDER BY TIMESTAMP DESC LIMIT 1", new String[]{activeUid});
+                if (c != null && c.getCount() == 0) {
+                    c.close();
+                    c = null;
+                }
+            }
+            if (c == null) {
+                c = db.rawQuery(cols + "ORDER BY TIMESTAMP DESC LIMIT 1", null);
+            }
+            if (c != null && c.moveToFirst()) {
+                dbTapeSnapshot = new TapeSnapshot(
+                        c.getFloat(0), c.getFloat(1), c.getFloat(2), c.getFloat(3), c.getFloat(4),
+                        c.getFloat(5), c.getFloat(6), c.getFloat(7), c.getFloat(8), c.getFloat(9), c.getFloat(10)
+                );
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (c != null) try { c.close(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void loadUnclaimedCountFromDb(SQLiteDatabase db) {
+        Cursor c = null;
+        try {
+            c = db.rawQuery("SELECT COUNT(*) FROM SWEIGHT_UNCLAIM WHERE IS_DELETE = 0 AND STATE = 0", null);
+            if (c != null && c.moveToFirst()) {
+                unclaimedCount = Math.max(0, c.getInt(0));
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (c != null) try { c.close(); } catch (Throwable ignored) {}
+        }
+    }
+
+    public static void refreshAllWidgets(Context context) {
+        if (context == null) return;
+        MovingLifeWeightWidgetProvider.updateAll(context);
+        MovingLifeCompactWidgetProvider.updateAll(context);
     }
 
     public static long getFirstPatchTimestampSec() {
@@ -582,6 +916,12 @@ public class MovingLifeWidgetBridge {
 
     public static InsightsSnapshot readInsightsSnapshot(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        float customW = MovingLifePrefs.getCustomGoalWeightKg(context);
+        boolean useCustom = customW > 10f;
+        float planWStart = useCustom ? MovingLifePrefs.getCustomGoalStartKg(context) : prefs.getFloat(KEY_PLAN_W_START, 0f);
+        float planWTarget = useCustom ? customW : prefs.getFloat(KEY_PLAN_W_TARGET, 0f);
+        float planFTarget = useCustom ? MovingLifePrefs.getCustomGoalFatPct(context) : prefs.getFloat(KEY_PLAN_F_TARGET, 0f);
+        long planEndSec = useCustom ? MovingLifePrefs.getCustomGoalEndSec(context) : prefs.getLong(KEY_PLAN_END_SEC, 0L);
         return new InsightsSnapshot(
                 prefs.getFloat(KEY_WEIGHT, 0f),
                 prefs.getFloat(KEY_FAT, 0f),
@@ -614,12 +954,12 @@ public class MovingLifeWidgetBridge {
                 prefs.getInt(KEY_FAT_PCTILE, 50),
                 prefs.getInt(KEY_FFMI_PCTILE, 50),
                 prefs.getFloat(KEY_WATER_TARGET_L, 2.5f),
-                prefs.getFloat(KEY_PLAN_W_START, 0f),
-                prefs.getFloat(KEY_PLAN_W_TARGET, 0f),
+                planWStart,
+                planWTarget,
                 prefs.getFloat(KEY_PLAN_F_START, 0f),
-                prefs.getFloat(KEY_PLAN_F_TARGET, 0f),
+                planFTarget,
                 prefs.getLong(KEY_PLAN_START_SEC, 0L),
-                prefs.getLong(KEY_PLAN_END_SEC, 0L),
+                planEndSec,
                 parseHistory(prefs.getString(KEY_HISTORY, null))
         );
     }
@@ -652,7 +992,7 @@ public class MovingLifeWidgetBridge {
             ed.putString(KEY_HISTORY, sb.toString());
             ed.apply();
 
-            MovingLifeWeightWidgetProvider.updateAll(ctx);
+            refreshAllWidgets(ctx);
         } catch (Throwable ignored) {
         }
     }
@@ -689,15 +1029,11 @@ public class MovingLifeWidgetBridge {
             int bmr = prefs.getInt(KEY_BMR, 0);
             String date = prefs.getString(KEY_DATE, "Latest");
 
-            String weightText = String.format(Locale.US, "%.1f kg", w);
+            boolean imp = MovingLifePrefs.isImperial(context);
+            String weightText = MovingLifePrefs.formatWeight(w, imp);
             String deltaText = "";
             if (prev > 0f) {
-                float d = w - prev;
-                if (Math.abs(d) >= 0.05f) {
-                    deltaText = String.format(Locale.US, "%+.1f kg", d);
-                } else {
-                    deltaText = "0.0 kg";
-                }
+                deltaText = MovingLifePrefs.formatWeightDelta(w - prev, imp);
             }
 
             List<String> parts = new ArrayList<>();
@@ -706,11 +1042,12 @@ public class MovingLifeWidgetBridge {
             if (bmi > 0f) parts.add(String.format(Locale.US, "BMI %.1f", bmi));
             if (bmr > 0) parts.add(bmr + " kcal");
 
-            float pStart = prefs.getFloat(KEY_PLAN_W_START, 0f);
-            float pTarget = prefs.getFloat(KEY_PLAN_W_TARGET, 0f);
+            float customTarget = MovingLifePrefs.getCustomGoalWeightKg(context);
+            float pStart = customTarget > 10f ? MovingLifePrefs.getCustomGoalStartKg(context) : prefs.getFloat(KEY_PLAN_W_START, 0f);
+            float pTarget = customTarget > 10f ? customTarget : prefs.getFloat(KEY_PLAN_W_TARGET, 0f);
             if (pTarget > 10f && Math.abs(pStart - pTarget) >= 0.2f) {
                 float pct = Math.max(0f, Math.min(100f, ((pStart - w) / (pStart - pTarget)) * 100f));
-                date = String.format(Locale.US, "Goal %.1f kg \u00B7 %.0f%%", pTarget, pct);
+                date = String.format(Locale.US, "Goal %s \u00B7 %.0f%%", MovingLifePrefs.formatWeight(pTarget, imp), pct);
             }
 
             StringBuilder metrics = new StringBuilder();

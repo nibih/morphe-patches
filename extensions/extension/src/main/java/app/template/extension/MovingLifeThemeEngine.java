@@ -52,7 +52,12 @@ public class MovingLifeThemeEngine {
         public final int violet;
 
         LabPalette(String style, String accentKey) {
-            if ("midnight".equals(style)) {
+            if ("slate".equals(style)) {
+                bg = 0xFF111622;
+                surface = 0xFF1A2233;
+                surfaceElevated = 0xFF232E45;
+                border = 0xFF313F5C;
+            } else if ("midnight".equals(style)) {
                 bg = 0xFF0C0F16;
                 surface = 0xFF151A26;
                 surfaceElevated = 0xFF1E2536;
@@ -81,6 +86,9 @@ public class MovingLifeThemeEngine {
             } else if ("violet".equals(accentKey)) {
                 accent = 0xFFA67BFF;
                 accentSoft = 0x26A67BFF;
+            } else if ("gold".equals(accentKey)) {
+                accent = 0xFFFFB547;
+                accentSoft = 0x26FFB547;
             } else {
                 accent = 0xFF00E5CC;
                 accentSoft = 0x2600E5CC;
@@ -89,13 +97,18 @@ public class MovingLifeThemeEngine {
     }
 
     public static LabPalette palette() {
-        return new LabPalette(readThemeStyle(), readAccent());
+        return palette(null);
+    }
+
+    public static LabPalette palette(android.content.Context ctx) {
+        return new LabPalette(MovingLifePrefs.getThemeStyle(ctx), MovingLifePrefs.getAccent(ctx));
     }
 
     public static void applyGlobalDarkTheme(final Activity activity) {
         if (activity == null) return;
         try {
-            final LabPalette p = palette();
+            MovingLifePrefs.init(activity);
+            final LabPalette p = palette(activity);
             Window w = activity.getWindow();
             if (w != null) {
                 w.setBackgroundDrawable(new ColorDrawable(p.bg));
@@ -207,5 +220,24 @@ public class MovingLifeThemeEngine {
             gd.setStroke(borderPx, borderColor);
         }
         return gd;
+    }
+
+    /**
+     * Skips MovingLife's repetitive onboarding guide screen when the user already has
+     * local weigh-ins stored in SQLite.
+     */
+    public static boolean maybeSkipOnboarding(Activity activity) {
+        if (activity == null) return false;
+        try {
+            if (!MovingLifeWidgetBridge.hasExistingLocalWeights(activity)) return false;
+            android.content.Intent i = new android.content.Intent();
+            i.setClassName(activity.getPackageName(), "com.moving.movinglife.ui.home.HomeActivity");
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            activity.startActivity(i);
+            activity.finish();
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 }

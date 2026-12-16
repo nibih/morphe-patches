@@ -48,8 +48,8 @@ private val HomeActivityOnResumeFingerprint = Fingerprint(
  */
 @Suppress("unused")
 val movingLifeUiRevampPatch = bytecodePatch(
-    name = "Fitness Lab UI revamp",
-    description = "Revamps MovingLife with a global Dark/AMOLED theme and a 3-tab Fitness Lab dashboard (Hero rings, EMA area chart, 8-electrode segmental heatmap, 6 Body Ages, and Smart Plan Coach).",
+    name = "MovingLife 2.0 Fitness Lab UI",
+    description = "Revamps MovingLife with a global Dark/AMOLED theme and a 4-tab MovingLife 2.0 Fitness Lab (Overview, Interactive Trends & Export, Body Lab with US Navy Tape Fusion & 8-electrode heatmap, Macro Coach, and Live Settings).",
     default = true,
 ) {
     compatibleWith(MOVINGLIFE_COMPATIBILITY)
@@ -61,9 +61,10 @@ val movingLifeUiRevampPatch = bytecodePatch(
         values = mapOf(
             "AMOLED Black (recommended)" to "amoled",
             "Midnight Charcoal" to "midnight",
+            "Slate Dark" to "slate",
         ),
         title = "Dark surface style",
-        description = "Pure OLED black or deep midnight charcoal surfaces across the app.",
+        description = "Default dark surface style (can also be switched live inside MovingLife 2.0 Settings).",
         required = true,
     )
 
@@ -75,17 +76,18 @@ val movingLifeUiRevampPatch = bytecodePatch(
             "Emerald Green" to "emerald",
             "Pulse Coral" to "coral",
             "Hyper Violet" to "violet",
+            "Solar Gold" to "gold",
         ),
         title = "Accent color",
-        description = "Primary glow and chart accent color for Fitness Lab.",
+        description = "Default glow and chart accent color (can also be switched live inside MovingLife 2.0 Settings).",
         required = true,
     )
 
     val startInLab by booleanOption(
         key = "startInLab",
         default = true,
-        title = "Launch directly into Fitness Lab",
-        description = "Open directly into the revamped 3-tab Fitness Lab (you can switch to Classic view anytime with 1 tap).",
+        title = "Launch directly into MovingLife 2.0",
+        description = "Open directly into the 4-tab MovingLife 2.0 Fitness Lab (you can switch to Classic view anytime with 1 tap).",
         required = true,
     )
 

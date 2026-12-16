@@ -35,6 +35,72 @@ public class MovingLifeAccuracyBridge {
         return "0.0"; // Patched at build time by MovingLifeAccuracyPatch.
     }
 
+    private static String effectiveBmrFormula() {
+        return MovingLifePrefs.getBmrFormula(null);
+    }
+
+    private static String effectiveActivityLevel() {
+        return MovingLifePrefs.getActivityLevel(null);
+    }
+
+    private static float effectiveFatOffsetPct() {
+        return MovingLifePrefs.getFatOffsetPct(null);
+    }
+
+    /**
+     * US Navy (DoD / Hodgdon-Beckett) circumference body-fat % formula.
+     * Returns -1f if required tape measurements are missing or invalid.
+     */
+    public static float computeUsNavyBodyFat(int sex, float heightCm, float neckCm, float waistCm, float hipCm) {
+        if (heightCm <= 100f || heightCm > 250f || neckCm <= 15f || waistCm <= 35f) return -1f;
+        try {
+            double bf;
+            if (sex == 1) {
+                double diff = waistCm - neckCm;
+                if (diff <= 5.0) return -1f;
+                bf = 495.0 / (1.0324 - 0.19077 * Math.log10(diff) + 0.15456 * Math.log10(heightCm)) - 450.0;
+            } else {
+                if (hipCm <= 45f) return -1f;
+                double sum = waistCm + hipCm - neckCm;
+                if (sum <= 15.0) return -1f;
+                bf = 495.0 / (1.29579 - 0.35004 * Math.log10(sum) + 0.22100 * Math.log10(heightCm)) - 450.0;
+            }
+            if (!Double.isFinite(bf) || bf < 2.0 || bf > 68.0) return -1f;
+            return round1(clamp((float) bf, 3.0f, 65.0f));
+        } catch (Throwable ignored) {
+            return -1f;
+        }
+    }
+
+    public static float computeWhtr(float waistCm, float heightCm) {
+        if (waistCm <= 30f || heightCm <= 100f) return -1f;
+        return round2(waistCm / heightCm);
+    }
+
+    public static String whtrCategory(float whtr) {
+        if (whtr <= 0f) return "Not measured";
+        if (whtr < 0.40f) return "Very lean";
+        if (whtr < 0.50f) return "Optimal health";
+        if (whtr < 0.60f) return "Elevated risk";
+        return "High risk";
+    }
+
+    /**
+     * Returns {proteinG, carbsG, fatG} for daily nutrition coaching.
+     */
+    public static int[] computeDailyMacros(int targetKcal, float ffmKg, String mode) {
+        int safeKcal = Math.max(1200, Math.min(5500, targetKcal));
+        float pMult = "cut".equals(mode) ? 2.15f : ("bulk".equals(mode) ? 1.90f : 2.00f);
+        int proteinG = Math.max(65, Math.min(280, Math.round(Math.max(30f, ffmKg) * pMult)));
+        int proteinKcal = proteinG * 4;
+        float fatShare = "cut".equals(mode) ? 0.25f : 0.27f;
+        int fatG = Math.max(35, Math.round((safeKcal * fatShare) / 9.0f));
+        int fatKcal = fatG * 9;
+        int remKcal = Math.max(160, safeKcal - proteinKcal - fatKcal);
+        int carbsG = Math.round(remKcal / 4.0f);
+        return new int[]{proteinG, carbsG, fatG};
+    }
+
     public static void prepareInfo(Object infoObj) {
         if (infoObj == null) return;
         try {
@@ -49,7 +115,7 @@ public class MovingLifeAccuracyBridge {
                 }
             }
 
-            int overrideLevel = parseActivityLevelOverride(readActivityLevel());
+            int overrideLevel = parseActivityLevelOverride(effectiveActivityLevel());
             if (overrideLevel >= 0) {
                 setField(infoObj, "bhActivityLevel", overrideLevel);
             }
@@ -78,7 +144,7 @@ public class MovingLifeAccuracyBridge {
             float origFatRate = getFloatField(resObj, "bhBodyFatRate", 0f);
             if (origFatRate <= 1f || origFatRate >= 75f) return;
 
-            float offset = parseFloatSafe(readFatOffsetPct(), 0f);
+            float offset = effectiveFatOffsetPct();
             float newFatRate = clamp(origFatRate + offset, 3f, 70f);
             float origFatKg = getFloatField(resObj, "bhBodyFatKg", weightKg * (origFatRate / 100f));
             float newFatKg = weightKg * (newFatRate / 100f);
@@ -155,7 +221,7 @@ public class MovingLifeAccuracyBridge {
                 }
             }
 
-            float offset = parseFloatSafe(readFatOffsetPct(), 0f);
+            float offset = effectiveFatOffsetPct();
             float newFatRate = clamp(modelFatRate + offset, 3f, 70f);
             float origFatKg = getFloatField(resObj, "bhBodyFatKg", weightKg * (origFatRate / 100f));
             float newFatKg = weightKg * (newFatRate / 100f);
@@ -213,7 +279,7 @@ public class MovingLifeAccuracyBridge {
             int age = getDeclaredIntField(ext, "age", 30);
             int sex = getDeclaredIntField(ext, "sex", 1);
             int actLevel = getDeclaredIntField(ext, "activity", 1);
-            int overrideAct = parseActivityLevelOverride(readActivityLevel());
+            int overrideAct = parseActivityLevelOverride(effectiveActivityLevel());
             if (overrideAct >= 0) actLevel = overrideAct;
 
             float exactBmi = round1(weightKg / (heightM * heightM));
@@ -241,7 +307,7 @@ public class MovingLifeAccuracyBridge {
                         }
                     }
                 }
-                float offset = parseFloatSafe(readFatOffsetPct(), 0f);
+                float offset = effectiveFatOffsetPct();
                 newFatRate = clamp(newFatRate + offset, 3f, 70f);
             }
 
@@ -257,7 +323,7 @@ public class MovingLifeAccuracyBridge {
                 if (origMoisture > 0f) setDeclaredField(sWeightObj, "moisture", round1(origMoisture * ffmScale));
             }
 
-            String formula = readBmrFormula();
+            String formula = effectiveBmrFormula();
             int bmrInt = (int) invokeFloatGetter(sWeightObj, "getBmr", 0f);
             int amrInt = (int) invokeFloatGetter(sWeightObj, "getAmr", 0f);
             if (!"vendor".equals(formula)) {
@@ -365,19 +431,20 @@ public class MovingLifeAccuracyBridge {
     ) {
         if (weightKg <= 5f || weightKg > 400f || heightCmInt <= 50 || heightCmInt > 260) return;
         try {
-            int overrideAct = parseActivityLevelOverride(readActivityLevel());
+            int overrideAct = parseActivityLevelOverride(effectiveActivityLevel());
             if (overrideAct >= 0) actLevel = overrideAct;
             float heightCm = (float) heightCmInt;
             float heightM = heightCm / 100f;
             float exactBmi = round1(weightKg / (heightM * heightM));
 
-            float fatRate = (rawFatRate > 1f && rawFatRate < 75f)
+            float baseFatRate = (rawFatRate > 1f && rawFatRate < 75f)
                     ? rawFatRate
                     : clamp((1.20f * exactBmi) + (0.23f * age) - (10.8f * (sex == 1 ? 1f : 0f)) - 5.4f, 6f, 55f);
+            float fatRate = clamp(baseFatRate + effectiveFatOffsetPct(), 3f, 70f);
             float ffmKg = Math.max(weightKg * (1f - fatRate / 100f), 5f);
 
             int bmrInt;
-            String formula = readBmrFormula();
+            String formula = effectiveBmrFormula();
             if ("vendor".equals(formula) && rawBmr >= 700f) {
                 bmrInt = Math.round(rawBmr);
             } else if ("mifflin".equals(formula)) {
@@ -729,7 +796,7 @@ public class MovingLifeAccuracyBridge {
             int actLevel,
             float ffmKg
     ) {
-        String formula = readBmrFormula();
+        String formula = effectiveBmrFormula();
         if ("vendor".equals(formula)) return;
 
         double bmr;

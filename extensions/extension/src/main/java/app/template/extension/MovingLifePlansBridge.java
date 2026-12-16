@@ -2,13 +2,13 @@ package app.template.extension;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.res.Configuration;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.ColorDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -23,9 +23,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Provides MovingLife's Smart Plan Coach, Fun Body Ages (Metabolic/Bone/Muscle),
- * and Clinical Physiology (Cardiac Index, Mosteller BSA, FFMI, SMI, Zone 2 HR, 4-Compartment %)
- * as an in-app overlay on PlanActivity and WeightReportActivity.
+ * MovingLife 2.0 Dark/AMOLED Smart Plan Coach, 6 Body Ages, 4-Compartment Conservation,
+ * Macro Split, and Clinical Physiology overlay on PlanActivity and WeightReportActivity.
  */
 @SuppressWarnings("unused")
 public class MovingLifePlansBridge {
@@ -68,19 +67,16 @@ public class MovingLifePlansBridge {
                     if (activity.isFinishing() || activity.isDestroyed()) return;
                     if (root.findViewWithTag(PILL_TAG) != null) return;
 
+                    MovingLifeThemeEngine.LabPalette p = MovingLifeThemeEngine.palette(activity);
                     TextView pill = new TextView(activity);
                     pill.setTag(PILL_TAG);
-                    pill.setText("Insights & Coach");
-                    pill.setTextColor(0xFFFFFFFF);
-                    pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                    pill.setText("2.0 Insights & Coach");
+                    pill.setTextColor(0xFF041214);
+                    pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
                     pill.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
                     pill.setPadding(dp(activity, 14), dp(activity, 9), dp(activity, 14), dp(activity, 9));
-                    pill.setElevation(dp(activity, 4));
-
-                    GradientDrawable bg = new GradientDrawable();
-                    bg.setCornerRadius(dp(activity, 20));
-                    bg.setColor(0xFF1C7898);
-                    pill.setBackground(bg);
+                    pill.setElevation(dp(activity, 6));
+                    pill.setBackground(MovingLifeThemeEngine.roundedCard(p.accent, 0, dp(activity, 20), 0));
 
                     FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -104,128 +100,141 @@ public class MovingLifePlansBridge {
     }
 
     private static void showCoachDialog(Activity activity) {
+        MovingLifeWidgetBridge.bootstrapFromLocalDb(activity);
         MovingLifeWidgetBridge.InsightsSnapshot s = MovingLifeWidgetBridge.readInsightsSnapshot(activity);
-        boolean dark = (activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                == Configuration.UI_MODE_NIGHT_YES;
-
-        int bgColor = dark ? 0xFF1B1B20 : 0xFFFCFCF8;
-        int tileColor = dark ? 0xFF26262D : 0xFFF3F1EB;
-        int textColor = dark ? 0xFFFCFCF8 : 0xFF2B2B28;
-        int mutedColor = dark ? 0x99FCFCF8 : 0xFF78746E;
-        int accentColor = dark ? 0xFF5CC8E8 : 0xFF1C7898;
+        MovingLifeThemeEngine.LabPalette p = MovingLifeThemeEngine.palette(activity);
+        boolean imp = MovingLifePrefs.isImperial(activity);
 
         ScrollView scroll = new ScrollView(activity);
-        scroll.setBackgroundColor(bgColor);
+        scroll.setBackground(MovingLifeThemeEngine.roundedCard(p.bg, p.border, dp(activity, 22), dp(activity, 1)));
 
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(activity, 18), dp(activity, 16), dp(activity, 18), dp(activity, 16));
+        root.setPadding(dp(activity, 16), dp(activity, 16), dp(activity, 16), dp(activity, 16));
         scroll.addView(root);
 
-        addSectionHeader(activity, root, "6 BODY AGES & SCORE", mutedColor);
+        TextView header = new TextView(activity);
+        header.setText("MOVINGLIFE 2.0 INSIGHTS & COACH");
+        header.setTextColor(p.accent);
+        header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        header.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        header.setLetterSpacing(0.06f);
+        root.addView(header);
+
         if (s.weightKg <= 5f) {
-            addTile(activity, root, tileColor, textColor, mutedColor,
+            addTile(activity, root, p, p.textPrimary,
                     "No weigh-in synced yet",
-                    "Step on your scale or open History once to populate Body Ages, Cardiac Index, Benchmarks, and Plan Coach.");
+                    "Step on your scale once to populate 6 Body Ages, Cardiac Index, 4-Compartment Conservation, and Macro Coaching.");
         } else {
             int overallBodyAge = s.bodyAge > 0 ? s.bodyAge : s.metabolicAge;
             int ageDiff = overallBodyAge - s.chronoAge;
-            String ageDeltaStr = ageDiff == 0 ? "Same as real age" : (ageDiff < 0 ? ((-ageDiff) + " yrs younger") : (ageDiff + " yrs older"));
-            addTile(activity, root, tileColor, accentColor, textColor,
+            String ageDeltaStr = ageDiff == 0 ? "Same as real age"
+                    : (ageDiff < 0 ? ((-ageDiff) + " yrs younger") : (ageDiff + " yrs older"));
+
+            addSectionHeader(activity, root, "6 BODY AGES & SCORE", p.textMuted);
+            addTile(activity, root, p, p.accent,
                     String.format(Locale.US, "Body Score: %d / 100   \u00B7   Body Age: %d yrs (%s)",
                             s.bodyScore, overallBodyAge, ageDeltaStr),
-                    String.format(Locale.US, "Metabolic: %d yrs   \u00B7   Muscle: %d yrs   \u00B7   Bone: %d yrs\nHydration: %d yrs   \u00B7   Cardio: %d yrs   \u00B7   Real: %d yrs",
-                            s.metabolicAge, s.muscleAge, s.boneAge, s.hydrationAge, s.cardioAge, s.chronoAge));
+                    String.format(Locale.US, "Weight: %s   \u00B7   Fat %.1f%%   \u00B7   Lean %s",
+                            MovingLifePrefs.formatWeight(s.weightKg, imp), s.fatPct,
+                            MovingLifePrefs.formatWeight(s.ffmKg, imp)));
 
-            addSectionHeader(activity, root, "COMPARATIVE BENCHMARKS & ARCHETYPE", mutedColor);
-            String archetype = classifyArchetype(s.fatPct, s.normFfmi, s.sex);
-            float ffmiCeiling = s.sex == 1 ? 25.0f : 21.0f;
-            int ceilingPct = Math.max(10, Math.min(100, Math.round((s.normFfmi / ffmiCeiling) * 100f)));
-            addTile(activity, root, tileColor, textColor, mutedColor,
-                    String.format(Locale.US, "Archetype: %s   \u00B7   Muscle/Fat Ratio: %.2fx",
-                            archetype, s.muscleToFatRatio),
-                    String.format(Locale.US, "Leaner than %d%% of peers (Top %d%%)   \u00B7   FFMI Top %d%% (%d%% of nat. ceiling)\nDaily Hydration Target: %.1f L/day",
-                            100 - s.bodyFatPercentile, s.bodyFatPercentile, s.ffmiPercentile, ceilingPct, s.waterTargetL));
+            if (s.chronoAge > 0) {
+                LinearLayout ageBox = makeCardBox(activity, p);
+                MovingLifeLabCanvas.AgesComparisonView ageView = new MovingLifeLabCanvas.AgesComparisonView(activity, p);
+                ageView.setData(s);
+                ageBox.addView(ageView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 158)));
+                root.addView(ageBox);
+            }
 
-            addSectionHeader(activity, root, "SYMMETRY, WATER RETENTION & FUN FACTS", mutedColor);
-            String bloatStatus = s.ecwTbwRatio <= 0.375f ? "Very lean / dry"
-                    : (s.ecwTbwRatio <= 0.392f ? "Balanced hydration" : "Holding extra water");
-            String symLine = (s.armSymPct > 0f && s.legSymPct > 0f)
-                    ? String.format(Locale.US, "Arm Symmetry: %.1f%%   \u00B7   Leg Symmetry: %.1f%%", s.armSymPct, s.legSymPct)
-                    : "Segmental Symmetry: Weigh in with 8-electrode handle for L/R balance";
-            int tdeeEst = s.amr > 0 ? s.amr : Math.round(s.bmr * 1.375f);
-            float walkHours = tdeeEst / 280.0f;
-            String funLine = String.format(Locale.US, "Daily burn (%d kcal) \u2248 %.1f hrs of brisk walking", tdeeEst, walkHours);
-            addTile(activity, root, tileColor, textColor, mutedColor,
-                    String.format(Locale.US, "Water Retention (ECW/TBW): %.3f (%s)", s.ecwTbwRatio, bloatStatus),
-                    symLine + "\n" + funLine);
+            addSectionHeader(activity, root, "4-COMPARTMENT & CLINICAL PHYSIOLOGY", p.textMuted);
+            LinearLayout compBox = makeCardBox(activity, p);
+            MovingLifeLabCanvas.FourCompartmentBarView compBar = new MovingLifeLabCanvas.FourCompartmentBarView(activity, p);
+            compBar.setData(s.waterPct, s.proteinPct, s.fatPct, s.bonePct);
+            compBox.addView(compBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 46)));
+            root.addView(compBox);
 
-            addSectionHeader(activity, root, "CLINICAL PHYSIOLOGY", mutedColor);
-            addTile(activity, root, tileColor, textColor, mutedColor,
-                    String.format(Locale.US, "Cardiac Index: %.2f L/min/m\u00B2   \u00B7   Mosteller BSA: %.2f m\u00B2",
-                            s.cardiacIndex, s.bsa),
-                    String.format(Locale.US, "Norm FFMI: %.1f   \u00B7   SMI: %.2f kg/m\u00B2   \u00B7   Zone 2 HR: %d\u2013%d bpm",
-                            s.normFfmi, s.smi, s.hrLow, s.hrHigh));
+            addTile(activity, root, p, p.textPrimary,
+                    String.format(Locale.US, "Cardiac Index: %.2f L/min/m\u00B2   \u00B7   BSA: %.2f m\u00B2", s.cardiacIndex, s.bsa),
+                    String.format(Locale.US, "Norm FFMI: %.1f (Top %d%%)   \u00B7   SMI: %.2f kg/m\u00B2\nTanaka Zone 2 HR: %d\u2013%d bpm   \u00B7   ECW/TBW: %.3f",
+                            s.normFfmi, s.ffmiPercentile, s.smi, s.hrLow, s.hrHigh, s.ecwTbwRatio));
 
-            addTile(activity, root, tileColor, textColor, mutedColor,
-                    String.format(Locale.US, "4-Compartment Conservation (FFM %.1f kg)", s.ffmKg),
-                    String.format(Locale.US, "Fat %.1f%%   \u00B7   Water %.1f%%   \u00B7   Protein %.1f%%   \u00B7   Bone %.1f%%",
-                            s.fatPct, s.waterPct, s.proteinPct, s.bonePct));
-
-            addSectionHeader(activity, root, "SMART PLAN COACH", mutedColor);
+            addSectionHeader(activity, root, "SMART PLAN & MACRO COACH", p.textMuted);
             int tdee = s.amr > 0 ? s.amr : Math.round(s.bmr * 1.375f);
-            int proteinG = Math.max(60, Math.round(s.ffmKg * 2.0f));
-
+            int targetKcal = Math.max(1200, tdee);
+            String macroMode = "maint";
             if (s.planWeightTarget > 10f && s.planEndSec > 0L) {
                 long nowSec = System.currentTimeMillis() / 1000L;
                 double daysLeft = Math.max(1.0, (s.planEndSec - nowSec) / 86400.0);
                 double kgDelta = s.planWeightTarget - s.weightKg;
                 double kgPerWeek = (kgDelta / daysLeft) * 7.0;
-                String mode = Math.abs(kgDelta) < 0.8 ? "Body Recomposition" : (kgDelta < 0 ? "Fat Loss Cut" : "Lean Gain");
-                String paceTag = Math.abs(kgPerWeek) <= 0.75 ? "Sustainable pace" : "Aggressive pace";
-
+                String mode;
+                if (Math.abs(kgDelta) < 0.8) {
+                    mode = "Body Recomposition";
+                    macroMode = "maint";
+                } else if (kgDelta < 0) {
+                    mode = "Fat Loss Cut";
+                    macroMode = "cut";
+                } else {
+                    mode = "Lean Gain";
+                    macroMode = "bulk";
+                }
+                String paceTag = Math.abs(kgPerWeek) <= 0.75 ? "Sustainable" : "Aggressive";
                 int dailyDeltaKcal = (int) Math.round((kgDelta * 7700.0) / daysLeft);
-                int targetKcal = Math.max(Math.max(1200, s.bmr), Math.min(4800, tdee + dailyDeltaKcal));
+                targetKcal = Math.max(Math.max(1200, s.bmr), Math.min(5000, tdee + dailyDeltaKcal));
 
                 String projection = computeProjectionLine(s.history, s.weightKg, s.planWeightTarget, s.planEndSec);
-                addTile(activity, root, tileColor, accentColor, textColor,
-                        String.format(Locale.US, "%s \u00B7 Target %.1f kg (%+.2f kg/wk \u00B7 %s)",
-                                mode, s.planWeightTarget, kgPerWeek, paceTag),
-                        String.format(Locale.US, "Daily Calories: %d kcal (TDEE %d)   \u00B7   Protein: %d g/day\n%s",
-                                targetKcal, tdee, proteinG, projection));
+                addTile(activity, root, p, p.accent,
+                        String.format(Locale.US, "%s \u00B7 Target %s (%s/wk \u00B7 %s)",
+                                mode, MovingLifePrefs.formatWeight(s.planWeightTarget, imp),
+                                MovingLifePrefs.formatWeightDelta((float) kgPerWeek, imp), paceTag),
+                        String.format(Locale.US, "Daily Calories: %d kcal (TDEE %d kcal)\n%s",
+                                targetKcal, tdee, projection));
             } else {
                 int cutKcal = Math.max(Math.max(1200, s.bmr), tdee - 440);
                 int bulkKcal = tdee + 275;
-                addTile(activity, root, tileColor, accentColor, textColor,
-                        String.format(Locale.US, "Maintenance: %d kcal/day   \u00B7   Protein: %d g/day", tdee, proteinG),
-                        String.format(Locale.US, "Steady Cut (-0.4 kg/wk): %d kcal/day\nLean Gain (+0.25 kg/wk): %d kcal/day",
+                addTile(activity, root, p, p.accent,
+                        String.format(Locale.US, "Maintenance: %d kcal/day (BMR %d)", tdee, s.bmr),
+                        String.format(Locale.US, "Steady Cut: %d kcal/day   \u00B7   Lean Gain: %d kcal/day",
                                 cutKcal, bulkKcal));
             }
+
+            int[] macros = MovingLifeAccuracyBridge.computeDailyMacros(targetKcal, s.ffmKg, macroMode);
+            LinearLayout mBox = makeCardBox(activity, p);
+            MovingLifeLabCanvas.MacroSplitBarView mBar = new MovingLifeLabCanvas.MacroSplitBarView(activity, p);
+            mBar.setData(macros[0], macros[1], macros[2]);
+            mBox.addView(mBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 44)));
+            root.addView(mBox);
         }
 
-        new AlertDialog.Builder(activity)
-                .setTitle("MovingLife Insights & Coach")
-                .setView(scroll)
-                .setPositiveButton("Close", null)
-                .show();
-    }
+        final AlertDialog dlg = new AlertDialog.Builder(activity).setView(scroll).create();
+        Window w = dlg.getWindow();
+        if (w != null) w.setBackgroundDrawable(new ColorDrawable(0x00000000));
 
-    private static String classifyArchetype(float fatPct, float normFfmi, int sex) {
-        float leanCut = sex == 1 ? 15.0f : 23.0f;
-        float modCut = sex == 1 ? 21.0f : 29.0f;
-        float highMuscle = sex == 1 ? 20.0f : 16.8f;
-        if (fatPct <= leanCut && normFfmi >= highMuscle) return "Lean Athletic";
-        if (fatPct <= leanCut) return "Endurance / Shredded";
-        if (normFfmi >= highMuscle && fatPct <= modCut) return "Muscular Build";
-        if (fatPct <= modCut) return "Balanced Fit";
-        return "Recomp Opportunity";
+        TextView closeBtn = new TextView(activity);
+        closeBtn.setText("Close");
+        closeBtn.setGravity(Gravity.CENTER);
+        closeBtn.setTextColor(0xFF041214);
+        closeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        closeBtn.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        closeBtn.setPadding(dp(activity, 12), dp(activity, 11), dp(activity, 12), dp(activity, 11));
+        closeBtn.setBackground(MovingLifeThemeEngine.roundedCard(p.accent, 0, dp(activity, 14), 0));
+        closeBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { dlg.dismiss(); }
+        });
+        LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cbLp.topMargin = dp(activity, 10);
+        root.addView(closeBtn, cbLp);
+
+        dlg.show();
     }
 
     private static String computeProjectionLine(List<Float> hist, float currentW, float targetW, long endSec) {
         if (hist == null || hist.size() < 3) {
-            return "Deadline: " + LocalDate.ofEpochDay(endSec / 86400L).format(SHORT_DATE) + " (weigh in 3+ times for EMA ETA)";
+            return "Deadline: " + Instant.ofEpochSecond(endSec).atZone(ZoneId.systemDefault()).toLocalDate().format(SHORT_DATE);
         }
-        double alpha = 2.0 / (7.0 + 1.0);
+        double alpha = 2.0 / 8.0;
         double emaStart = hist.get(0);
         double emaEnd = emaStart;
         for (int i = 1; i < hist.size(); i++) {
@@ -233,26 +242,37 @@ public class MovingLifePlansBridge {
         }
         double slopePerEntry = (emaEnd - emaStart) / Math.max(1, hist.size() - 1);
         double remaining = targetW - currentW;
-        if (Math.abs(remaining) < 0.2) {
-            return "Status: At target weight!";
-        }
+        if (Math.abs(remaining) < 0.2) return "Status: At target weight!";
         if ((remaining < 0 && slopePerEntry < -0.02) || (remaining > 0 && slopePerEntry > 0.02)) {
             long daysEst = Math.min(3650L, Math.max(1L, Math.round(remaining / slopePerEntry)));
             LocalDate eta = LocalDate.now().plusDays(daysEst);
             LocalDate deadline = Instant.ofEpochSecond(endSec).atZone(ZoneId.systemDefault()).toLocalDate();
             long diffDays = deadline.toEpochDay() - eta.toEpochDay();
-            String vs = diffDays >= 0 ? (diffDays + "d ahead of plan") : ((-diffDays) + "d behind plan");
-            return "EMA Projection: " + eta.format(SHORT_DATE) + " (" + vs + ")";
+            String vs = diffDays >= 0 ? (diffDays + "d ahead") : ((-diffDays) + "d behind");
+            return "EMA ETA: " + eta.format(SHORT_DATE) + " (" + vs + ")";
         }
-        return "EMA Trend: Flat vs. goal \u2014 follow the daily kcal target above to get on track.";
+        return "EMA Trend: Flat vs. goal \u2014 follow the daily kcal target above.";
+    }
+
+    private static LinearLayout makeCardBox(Activity act, MovingLifeThemeEngine.LabPalette p) {
+        LinearLayout card = new LinearLayout(act);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(act, 12), dp(act, 10), dp(act, 12), dp(act, 10));
+        card.setBackground(MovingLifeThemeEngine.roundedCard(p.surface, p.border, dp(act, 16), dp(act, 1)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(act, 8);
+        card.setLayoutParams(lp);
+        return card;
     }
 
     private static void addSectionHeader(Activity act, LinearLayout root, String title, int color) {
         TextView tv = new TextView(act);
         tv.setText(title);
         tv.setTextColor(color);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
         tv.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        tv.setLetterSpacing(0.06f);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(act, 10);
@@ -260,14 +280,9 @@ public class MovingLifePlansBridge {
         root.addView(tv, lp);
     }
 
-    private static void addTile(Activity act, LinearLayout root, int bgColor, int titleColor, int bodyColor, String title, String body) {
-        LinearLayout card = new LinearLayout(act);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(act, 12), dp(act, 10), dp(act, 12), dp(act, 10));
-        GradientDrawable gd = new GradientDrawable();
-        gd.setCornerRadius(dp(act, 14));
-        gd.setColor(bgColor);
-        card.setBackground(gd);
+    private static void addTile(Activity act, LinearLayout root, MovingLifeThemeEngine.LabPalette p,
+                                int titleColor, String title, String body) {
+        LinearLayout card = makeCardBox(act, p);
 
         TextView tvTitle = new TextView(act);
         tvTitle.setText(title);
@@ -278,17 +293,15 @@ public class MovingLifePlansBridge {
 
         TextView tvBody = new TextView(act);
         tvBody.setText(body);
-        tvBody.setTextColor(bodyColor);
+        tvBody.setTextColor(p.textSecondary);
         tvBody.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tvBody.setLineSpacing(dp(act, 2), 1f);
         LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         bLp.topMargin = dp(act, 3);
         card.addView(tvBody, bLp);
 
-        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cLp.bottomMargin = dp(act, 6);
-        root.addView(card, cLp);
+        root.addView(card);
     }
 
     private static long normalizeSec(long raw) {

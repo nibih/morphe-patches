@@ -11,7 +11,8 @@ import android.view.View;
 import android.widget.RemoteViews;
 
 /**
- * Full-width MovingLife Weight & 7-day EMA Trend home-screen widget.
+ * Full-width MovingLife 2.0 Weight & 7-day EMA Trend home-screen widget
+ * with per-widget runtime theme (AMOLED/Midnight/Light/Transparent/Auto) and opacity.
  */
 @SuppressWarnings("unused")
 public class MovingLifeWeightWidgetProvider extends AppWidgetProvider {
@@ -31,6 +32,11 @@ public class MovingLifeWeightWidgetProvider extends AppWidgetProvider {
         updateWidgets(context, appWidgetManager, new int[]{appWidgetId});
     }
 
+    @Override
+    public void onDeleted(Context context, int[] appWidgetIds) {
+        MovingLifePrefs.deleteWidgetStyle(context, appWidgetIds);
+    }
+
     public static void updateAll(Context context) {
         try {
             AppWidgetManager mgr = AppWidgetManager.getInstance(context);
@@ -40,6 +46,20 @@ public class MovingLifeWeightWidgetProvider extends AppWidgetProvider {
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    static boolean resolveDark(Context context, String theme) {
+        if ("light".equals(theme)) return false;
+        if ("amoled".equals(theme) || "midnight".equals(theme) || "transparent".equals(theme)) return true;
+        return MovingLifeWidgetBridge.isDarkMode(context);
+    }
+
+    static String resolveBgDrawableName(String theme, boolean dark) {
+        if ("amoled".equals(theme)) return "ml_bg_amoled";
+        if ("midnight".equals(theme)) return "ml_bg_midnight";
+        if ("transparent".equals(theme)) return "ml_bg_transparent";
+        if ("light".equals(theme)) return "ml_bg_light";
+        return dark ? "ml_bg_midnight" : "ml_bg_light";
     }
 
     private static void updateWidgets(Context context, AppWidgetManager mgr, int[] ids) {
@@ -56,14 +76,20 @@ public class MovingLifeWeightWidgetProvider extends AppWidgetProvider {
         if (layoutId == 0) return;
 
         MovingLifeWidgetBridge.Snapshot snap = MovingLifeWidgetBridge.computeSnapshot(context);
-        boolean dark = MovingLifeWidgetBridge.isDarkMode(context);
-        int bgRes = context.getResources().getIdentifier(dark ? "ml_bg_dark" : "ml_bg_light", "drawable", pkg);
-        int titleColor = dark ? 0xFFFCFCF8 : 0xFF2B2B28;
-        int subColor = dark ? 0xB8FCFCF8 : 0xFF6E6A65;
-        int accentColor = dark ? 0xFF5CC8E8 : 0xFF1C7898;
+        MovingLifeThemeEngine.LabPalette labPal = MovingLifeThemeEngine.palette(context);
         float density = context.getResources().getDisplayMetrics().density;
 
         for (int id : ids) {
+            String theme = MovingLifePrefs.getWidgetTheme(context, id);
+            int opacity = MovingLifePrefs.getWidgetOpacity(context, id);
+            boolean dark = resolveDark(context, theme);
+            int bgRes = context.getResources().getIdentifier(resolveBgDrawableName(theme, dark), "drawable", pkg);
+
+            int titleColor = dark ? 0xFFF3F6FC : 0xFF2B2B28;
+            int subColor = dark ? 0xB8F3F6FC : 0xFF6E6A65;
+            int accentColor = dark ? labPal.accent : 0xFF1C7898;
+            int alpha255 = Math.round(opacity * 2.55f);
+
             Bundle opts = mgr.getAppWidgetOptions(id);
             int widthDp = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300) : 300;
             int heightDp = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110) : 110;
@@ -78,7 +104,10 @@ public class MovingLifeWeightWidgetProvider extends AppWidgetProvider {
             Bitmap spark = chartId != 0 ? MovingLifeWidgetBridge.renderSparkline(snap.history, dark, chartW, chartH) : null;
 
             RemoteViews views = new RemoteViews(pkg, layoutId);
-            if (bgId != 0 && bgRes != 0) views.setImageViewResource(bgId, bgRes);
+            if (bgId != 0 && bgRes != 0) {
+                views.setImageViewResource(bgId, bgRes);
+                views.setInt(bgId, "setImageAlpha", alpha255);
+            }
             if (chartId != 0 && spark != null) views.setImageViewBitmap(chartId, spark);
 
             if (weightId != 0) {
