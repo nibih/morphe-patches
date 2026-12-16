@@ -1,3 +1,9 @@
+## [1.6.0](https://github.com/nibih/morphe-patches/compare/v1.5.1...v1.6.0) (2026-12-16)
+
+### ✨ New Features
+
+* overhaul custom widgets with live previews, resize-aware graphs, and phase-styled layouts ([2e3283d](https://github.com/nibih/morphe-patches/commit/2e3283d6d09905b8394bc7f54647a8af52e956d9))
+
 ## [1.5.1](https://github.com/nibih/morphe-patches/compare/v1.5.0...v1.5.1) (2026-12-16)
 
 ### 🐛 Bug Fixes

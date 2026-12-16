@@ -1,10 +1,10 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "patches": [
     {
       "name": "Better widgets",
-      "description": "Adds full-width Clue-styled widgets (Clue Compact, Clue Dashboard with phase, fertile window & symptom predictions, and Clue Discreet) without altering built-in widgets.",
+      "description": "Adds Clue-styled home-screen widgets (Clue Compact, Clue Dashboard with cycle ring, labeled timeline & stat tiles, and Clue Discreet) with live previews.",
       "default": false,
       "category": null,
       "compatiblePackages": [
