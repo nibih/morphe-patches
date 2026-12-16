@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-16T18:43:18",
-  "description": "## [1.8.0](https://github.com/nibih/morphe-patches/compare/v1.7.0...v1.8.0) (2026-12-16)\n\n### ✨ New Features\n\n* add MovingLife patch suite (accurate body composition, better charts, telemetry strip, Health Connect, widget) ([67bd26e](https://github.com/nibih/morphe-patches/commit/67bd26e9466fd0f08589a8724a8e1545b6825276))\n\n### 🐛 Bug Fixes\n\n* use classDefForEach and mutableClassDefByOrNull in MovingLife patches ([b088d82](https://github.com/nibih/morphe-patches/commit/b088d82205bb4efa66a5fbb73a2411ce234d9082))",
-  "download_url": "https://github.com/nibih/morphe-patches/releases/download/v1.8.0/patches-1.8.0.mpp",
+  "created_at": "2026-12-16T19:04:12",
+  "description": "## [1.8.1](https://github.com/nibih/morphe-patches/compare/v1.8.0...v1.8.1) (2026-12-16)\n\n### 🐛 Bug Fixes\n\n* retroactively recalculate historical SWeight records on load ([3cf3f95](https://github.com/nibih/morphe-patches/commit/3cf3f95af4806fade9a321734a90135869b38a73))",
+  "download_url": "https://github.com/nibih/morphe-patches/releases/download/v1.8.1/patches-1.8.1.mpp",
   "signature_download_url": "",
-  "version": "1.8.0"
+  "version": "1.8.1"
 }
