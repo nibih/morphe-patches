@@ -5,6 +5,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
+import app.morphe.patcher.patch.stringOption
 import app.template.patches.shared.Constants.CLUE_COMPATIBILITY
 import com.android.tools.smali.dexlib2.AccessFlags
 import org.w3c.dom.Element
@@ -41,16 +42,55 @@ private val SymptomPredictionResponseConstructorFingerprint = Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.CONSTRUCTOR),
 )
 
-private const val WIDGET_BG_XML = """<?xml version="1.0" encoding="utf-8"?>
+private data class WidgetPalette(
+    val bgSolid: String,
+    val bgStroke: String,
+    val titleColor: String,
+    val subtitleColor: String,
+    val bodyColor: String,
+)
+
+private fun paletteFor(theme: String): WidgetPalette = when (theme) {
+    "light" -> WidgetPalette(
+        bgSolid = "#F2FFFFFF",
+        bgStroke = "#22000000",
+        titleColor = "#FF1A1A24",
+        subtitleColor = "#FFD81B60",
+        bodyColor = "#CC1A1A24",
+    )
+    "transparent" -> WidgetPalette(
+        bgSolid = "#00000000",
+        bgStroke = "#00000000",
+        titleColor = "#FFFFFFFF",
+        subtitleColor = "#E6FF8AB3",
+        bodyColor = "#E6FFFFFF",
+    )
+    "material_you" -> WidgetPalette(
+        bgSolid = "@android:color/system_neutral1_900",
+        bgStroke = "@android:color/system_accent1_500",
+        titleColor = "@android:color/system_neutral1_50",
+        subtitleColor = "@android:color/system_accent1_200",
+        bodyColor = "@android:color/system_neutral2_200",
+    )
+    else -> WidgetPalette(
+        bgSolid = "#E61A1A24",
+        bgStroke = "#33FFFFFF",
+        titleColor = "#FFFFFFFF",
+        subtitleColor = "#CCFF8AB3",
+        bodyColor = "#D9FFFFFF",
+    )
+}
+
+private fun buildWidgetBgXml(p: WidgetPalette) = """<?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="#E61A1A24" />
+    <solid android:color="${p.bgSolid}" />
     <corners android:radius="20dp" />
-    <stroke android:width="1dp" android:color="#33FFFFFF" />
+    <stroke android:width="1dp" android:color="${p.bgStroke}" />
 </shape>
 """
 
-private const val COMPACT_WIDGET_LAYOUT_XML = """<?xml version="1.0" encoding="utf-8"?>
+private fun buildCompactLayoutXml(p: WidgetPalette) = """<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/clue_compact_root"
     android:layout_width="match_parent"
@@ -69,8 +109,11 @@ private const val COMPACT_WIDGET_LAYOUT_XML = """<?xml version="1.0" encoding="u
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="1"
+        android:shadowColor="#66000000"
+        android:shadowDy="1"
+        android:shadowRadius="2"
         android:text="Clue"
-        android:textColor="#FFFFFFFF"
+        android:textColor="${p.titleColor}"
         android:textSize="14sp"
         android:textStyle="bold" />
 
@@ -81,13 +124,16 @@ private const val COMPACT_WIDGET_LAYOUT_XML = """<?xml version="1.0" encoding="u
         android:layout_marginTop="2dp"
         android:ellipsize="end"
         android:maxLines="1"
+        android:shadowColor="#66000000"
+        android:shadowDy="1"
+        android:shadowRadius="2"
         android:text="Open Clue once to sync"
-        android:textColor="#CCFF8AB3"
+        android:textColor="${p.subtitleColor}"
         android:textSize="12sp" />
 </LinearLayout>
 """
 
-private const val DISCREET_WIDGET_LAYOUT_XML = """<?xml version="1.0" encoding="utf-8"?>
+private fun buildDiscreetLayoutXml(p: WidgetPalette) = """<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/clue_discreet_root"
     android:layout_width="match_parent"
@@ -106,10 +152,72 @@ private const val DISCREET_WIDGET_LAYOUT_XML = """<?xml version="1.0" encoding="
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="1"
+        android:shadowColor="#66000000"
+        android:shadowDy="1"
+        android:shadowRadius="2"
         android:text="--"
-        android:textColor="#E6FFFFFF"
+        android:textColor="${p.titleColor}"
         android:textSize="14sp"
         android:textStyle="bold" />
+</LinearLayout>
+"""
+
+private fun buildDashboardLayoutXml(p: WidgetPalette) = """<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/clue_dash_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/clue_better_widget_bg"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:paddingLeft="16dp"
+    android:paddingTop="12dp"
+    android:paddingRight="16dp"
+    android:paddingBottom="12dp">
+
+    <TextView
+        android:id="@+id/clue_dash_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="Clue Dashboard"
+        android:textColor="${p.titleColor}"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/clue_dash_period"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="Open Clue once to sync"
+        android:textColor="${p.bodyColor}"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/clue_dash_fertile"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text=""
+        android:textColor="${p.bodyColor}"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/clue_dash_footer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text=""
+        android:textColor="${p.subtitleColor}"
+        android:textSize="12sp" />
 </LinearLayout>
 """
 
@@ -141,22 +249,53 @@ private const val DISCREET_WIDGET_INFO_XML = """<?xml version="1.0" encoding="ut
     android:widgetCategory="home_screen" />
 """
 
+private const val DASHBOARD_WIDGET_INFO_XML = """<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/clue_dashboard_widget"
+    android:minHeight="110dp"
+    android:minResizeHeight="90dp"
+    android:minResizeWidth="180dp"
+    android:minWidth="250dp"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="2"
+    android:targetCellWidth="4"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />
+"""
+
 /**
- * Adds two custom home-screen widgets (Clue Compact Countdown + Symptom Predictions,
- * and Clue Discreet privacy pill) and unlocks flexible resizing on Clue's built-in widgets.
+ * Adds three custom home-screen widgets (Clue Compact, Clue Dashboard 4x2, and Clue Discreet)
+ * with selectable themes (Dark, Light, Transparent, Material You) and unlocks flexible resizing
+ * on Clue's built-in widgets.
  */
 @Suppress("unused")
 val clueBetterWidgetsPatch = bytecodePatch(
     name = "Better widgets",
-    description = "Adds Clue Compact (cycle countdown + symptom predictions) and Clue Discreet (privacy pill) widgets, and unlocks full resizing on built-in widgets.",
+    description = "Adds Clue Compact, Clue Dashboard (4x2 with phase, fertile window & symptom predictions), and Clue Discreet widgets with theme options, and unlocks resizing on built-in widgets.",
     default = false,
 ) {
     compatibleWith(CLUE_COMPATIBILITY)
     extendWith("extensions/extension.mpe")
 
+    val widgetTheme by stringOption(
+        key = "widgetTheme",
+        default = "dark",
+        values = mapOf(
+            "Dark (default)" to "dark",
+            "Light" to "light",
+            "Transparent" to "transparent",
+            "Material You (Android 12+)" to "material_you",
+        ),
+        title = "Widget theme",
+        description = "Visual style for the custom Clue widgets.",
+        required = true,
+    )
+
     dependsOn(
         resourcePatch {
             execute {
+                val palette = paletteFor(widgetTheme ?: "dark")
+
                 // 1. Unlock flexible horizontal|vertical resizing on Clue's built-in widgets.
                 listOf(
                     "res/xml/cycleview_app_widget_info.xml",
@@ -176,18 +315,20 @@ val clueBetterWidgetsPatch = bytecodePatch(
                 // 2. Write custom widget drawable, layouts, and provider info XMLs.
                 val resDir = this["res", false]
                 mapOf(
-                    "drawable/clue_better_widget_bg.xml" to WIDGET_BG_XML,
-                    "layout/clue_compact_widget.xml" to COMPACT_WIDGET_LAYOUT_XML,
-                    "layout/clue_discreet_widget.xml" to DISCREET_WIDGET_LAYOUT_XML,
+                    "drawable/clue_better_widget_bg.xml" to buildWidgetBgXml(palette),
+                    "layout/clue_compact_widget.xml" to buildCompactLayoutXml(palette),
+                    "layout/clue_discreet_widget.xml" to buildDiscreetLayoutXml(palette),
+                    "layout/clue_dashboard_widget.xml" to buildDashboardLayoutXml(palette),
                     "xml/clue_compact_widget_info.xml" to COMPACT_WIDGET_INFO_XML,
                     "xml/clue_discreet_widget_info.xml" to DISCREET_WIDGET_INFO_XML,
+                    "xml/clue_dashboard_widget_info.xml" to DASHBOARD_WIDGET_INFO_XML,
                 ).forEach { (relPath, content) ->
                     val target = resDir.resolve(relPath)
                     target.parentFile?.mkdirs()
                     target.writeText(content)
                 }
 
-                // 3. Register both custom AppWidgetProvider receivers in AndroidManifest.xml.
+                // 3. Register all three custom AppWidgetProvider receivers in AndroidManifest.xml.
                 document("AndroidManifest.xml").use { doc ->
                     val appNode = doc.getElementsByTagName("application").item(0) as? Element ?: return@use
 
@@ -223,6 +364,11 @@ val clueBetterWidgetsPatch = bytecodePatch(
                         infoResource = "@xml/clue_compact_widget_info",
                     )
                     addWidgetReceiver(
+                        className = "app.template.extension.ClueDashboardWidgetProvider",
+                        label = "Clue Dashboard",
+                        infoResource = "@xml/clue_dashboard_widget_info",
+                    )
+                    addWidgetReceiver(
                         className = "app.template.extension.ClueDiscreetWidgetProvider",
                         label = "Clue Discreet",
                         infoResource = "@xml/clue_discreet_widget_info",
@@ -238,7 +384,6 @@ val clueBetterWidgetsPatch = bytecodePatch(
             "invoke-static/range { p0 .. p0 }, $WIDGET_BRIDGE_CLASS->init(Landroid/content/Context;)V",
         )
 
-        // Hook after all fields are initialized (right before return-void).
         CurrentCycleResponseConstructorFingerprint.methodOrNull?.apply {
             addInstruction(
                 instructions.lastIndex,

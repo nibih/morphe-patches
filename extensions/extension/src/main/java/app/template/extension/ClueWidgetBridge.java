@@ -7,16 +7,18 @@ import android.content.SharedPreferences;
 import android.os.Build;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Caches Clue's cycle and symptom prediction data into SharedPreferences so custom
+ * Caches Clue's cycle, phase, and symptom prediction data into SharedPreferences so custom
  * home-screen widgets stay live without touching obfuscated DB internals.
  */
 @SuppressWarnings("unused")
@@ -27,14 +29,19 @@ public class ClueWidgetBridge {
     private static final String KEY_CYCLE_END = "cycle_end";
     private static final String KEY_CYCLE_LENGTH = "cycle_length";
     private static final String KEY_PERIOD_LENGTH = "period_length";
+    private static final String KEY_PHASES = "cycle_phases";
     private static final String KEY_PREDICTIONS = "symptom_predictions";
 
     private static final Pattern CYCLE_START_RE = Pattern.compile("Cycle\\(start=(\\d{4}-\\d{2}-\\d{2})");
     private static final Pattern CYCLE_END_RE = Pattern.compile(", end=(\\d{4}-\\d{2}-\\d{2})");
     private static final Pattern CYCLE_LEN_RE = Pattern.compile("cycleLength=(\\d+)");
     private static final Pattern PERIOD_LEN_RE = Pattern.compile("periodLength=(\\d+)");
+    private static final Pattern PHASE_RE =
+            Pattern.compile("Phase\\(type=([^,\\)]+),\\s*start=(\\d{4}-\\d{2}-\\d{2}),\\s*end=(\\d{4}-\\d{2}-\\d{2})");
     private static final Pattern PRED_RANGE_RE =
             Pattern.compile("PredictionRange\\(type=([^,\\)]+),\\s*startDay=(\\d+),\\s*endDay=(\\d+)\\)");
+
+    private static final DateTimeFormatter SHORT_DATE = DateTimeFormatter.ofPattern("MMM d", Locale.US);
 
     private static volatile Context appContext;
 
@@ -71,6 +78,21 @@ public class ClueWidgetBridge {
             Matcher mPer = PERIOD_LEN_RE.matcher(text);
             if (mPer.find()) {
                 ed.putInt(KEY_PERIOD_LENGTH, Integer.parseInt(mPer.group(1)));
+                changed = true;
+            }
+
+            Matcher mPhase = PHASE_RE.matcher(text);
+            StringBuilder phases = new StringBuilder();
+            while (mPhase.find()) {
+                if (phases.length() > 0) phases.append('|');
+                phases.append(mPhase.group(1).trim())
+                        .append(':')
+                        .append(mPhase.group(2))
+                        .append(':')
+                        .append(mPhase.group(3));
+            }
+            if (phases.length() > 0) {
+                ed.putString(KEY_PHASES, phases.toString());
                 changed = true;
             }
 
@@ -113,6 +135,7 @@ public class ClueWidgetBridge {
         if (context == null) return;
         ClueCompactWidgetProvider.updateAll(context);
         ClueDiscreetWidgetProvider.updateAll(context);
+        ClueDashboardWidgetProvider.updateAll(context);
     }
 
     public static PendingIntent createLaunchIntent(Context context) {
@@ -133,11 +156,27 @@ public class ClueWidgetBridge {
         public final String compactTitle;
         public final String compactSubtitle;
         public final String discreetText;
+        public final String dashHeader;
+        public final String dashPeriodLine;
+        public final String dashFertileLine;
+        public final String dashFooterLine;
 
-        Snapshot(String compactTitle, String compactSubtitle, String discreetText) {
+        Snapshot(
+                String compactTitle,
+                String compactSubtitle,
+                String discreetText,
+                String dashHeader,
+                String dashPeriodLine,
+                String dashFertileLine,
+                String dashFooterLine
+        ) {
             this.compactTitle = compactTitle;
             this.compactSubtitle = compactSubtitle;
             this.discreetText = discreetText;
+            this.dashHeader = dashHeader;
+            this.dashPeriodLine = dashPeriodLine;
+            this.dashFertileLine = dashFertileLine;
+            this.dashFooterLine = dashFooterLine;
         }
     }
 
@@ -146,7 +185,15 @@ public class ClueWidgetBridge {
             SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             String startStr = prefs.getString(KEY_CYCLE_START, null);
             if (startStr == null) {
-                return new Snapshot("Clue", "Open Clue once to sync", "--");
+                return new Snapshot(
+                        "Clue",
+                        "Open Clue once to sync",
+                        "--",
+                        "Clue Dashboard",
+                        "Open Clue once to sync cycle data",
+                        "",
+                        ""
+                );
             }
 
             LocalDate start = LocalDate.parse(startStr);
@@ -173,36 +220,98 @@ public class ClueWidgetBridge {
             }
 
             long daysUntil = ChronoUnit.DAYS.between(today, nextPeriod);
+            String phasesRaw = prefs.getString(KEY_PHASES, null);
+            String activePhase = findActivePhase(phasesRaw, today);
+            String fertileSummary = findFertileSummary(phasesRaw, today);
 
             String title;
             String discreet;
+            String periodLine;
             if (cycleDay <= periodLen) {
                 int left = Math.max(periodLen - cycleDay, 0);
                 title = left > 0
                         ? "Period Day " + cycleDay + " \u00B7 " + left + "d left"
                         : "Period Day " + cycleDay;
                 discreet = "P" + cycleDay;
+                periodLine = "Period: Day " + cycleDay + " of " + periodLen;
             } else if (daysUntil > 0) {
                 title = "Cycle Day " + cycleDay + " \u00B7 Period in " + daysUntil + "d";
                 discreet = "D" + cycleDay + " \u00B7 -" + daysUntil + "d";
+                periodLine = "Next period: in " + daysUntil + "d (" + nextPeriod.format(SHORT_DATE) + ")";
             } else if (daysUntil == 0) {
                 title = "Cycle Day " + cycleDay + " \u00B7 Period expected today";
                 discreet = "D" + cycleDay + " \u00B7 0d";
+                periodLine = "Next period: expected today";
             } else {
                 long late = -daysUntil;
                 title = "Cycle Day " + cycleDay + " \u00B7 " + late + "d late";
                 discreet = "D" + cycleDay + " \u00B7 +" + late + "d";
+                periodLine = "Period: " + late + "d late";
             }
 
             String preds = formatMatchingPredictions(prefs.getString(KEY_PREDICTIONS, null), cycleDay);
-            String subtitle = preds != null
-                    ? "Predicted: " + preds
-                    : "Avg " + cycleLen + "d cycle \u00B7 " + periodLen + "d period";
+            String avgLine = "Avg " + cycleLen + "d cycle \u00B7 " + periodLen + "d period";
 
-            return new Snapshot(title, subtitle, discreet);
+            String subtitle;
+            if (preds != null) {
+                subtitle = "Predicted: " + preds;
+            } else if (activePhase != null) {
+                subtitle = activePhase + " \u00B7 " + avgLine;
+            } else {
+                subtitle = avgLine;
+            }
+
+            String dashHeader = activePhase != null
+                    ? "Cycle Day " + cycleDay + " \u00B7 " + activePhase
+                    : "Cycle Day " + cycleDay;
+            String dashFertile = fertileSummary != null ? fertileSummary : avgLine;
+            String dashFooter = preds != null ? "Predicted today: " + preds : avgLine;
+
+            return new Snapshot(title, subtitle, discreet, dashHeader, periodLine, dashFertile, dashFooter);
         } catch (Throwable t) {
-            return new Snapshot("Clue", "Tap to open", "--");
+            return new Snapshot("Clue", "Tap to open", "--", "Clue", "Tap to open", "", "");
         }
+    }
+
+    private static String findActivePhase(String raw, LocalDate today) {
+        if (raw == null || raw.isEmpty()) return null;
+        for (String entry : raw.split("\\|")) {
+            String[] parts = entry.split(":");
+            if (parts.length != 3) continue;
+            try {
+                LocalDate s = LocalDate.parse(parts[1]);
+                LocalDate e = LocalDate.parse(parts[2]);
+                if (!today.isBefore(s) && !today.isAfter(e)) {
+                    return prettifyLabel(parts[0]);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static String findFertileSummary(String raw, LocalDate today) {
+        if (raw == null || raw.isEmpty()) return null;
+        for (String entry : raw.split("\\|")) {
+            String[] parts = entry.split(":");
+            if (parts.length != 3) continue;
+            String lower = parts[0].toLowerCase(Locale.US);
+            if (!lower.contains("fertile") && !lower.contains("ovul")) continue;
+            try {
+                LocalDate s = LocalDate.parse(parts[1]);
+                LocalDate e = LocalDate.parse(parts[2]);
+                String label = prettifyLabel(parts[0]);
+                if (!today.isBefore(s) && !today.isAfter(e)) {
+                    return label + ": active (" + s.format(SHORT_DATE) + "\u2013" + e.format(SHORT_DATE) + ")";
+                }
+                if (today.isBefore(s)) {
+                    long days = ChronoUnit.DAYS.between(today, s);
+                    return label + ": in " + days + "d (" + s.format(SHORT_DATE) + ")";
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
     }
 
     private static String formatMatchingPredictions(String raw, int cycleDay) {
@@ -234,6 +343,6 @@ public class ClueWidgetBridge {
     private static String prettifyLabel(String raw) {
         String spaced = raw.replace('_', ' ').replace('-', ' ').trim();
         if (spaced.isEmpty()) return raw;
-        return Character.toUpperCase(spaced.charAt(0)) + spaced.substring(1);
+        return Character.toUpperCase(spaced.charAt(0)) + spaced.substring(1).toLowerCase(Locale.US);
     }
 }
