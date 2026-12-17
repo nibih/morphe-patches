@@ -6,10 +6,12 @@ import android.content.SharedPreferences;
 import java.util.Locale;
 
 /**
- * Live on-device runtime preferences for MovingLife 2.0 (theme, accent, kg/lb units,
- * BMR formula, activity level, DEXA fat calibration offset, active user profile,
- * manual tape measurements, custom goals, and per-widget styles).
- * Overrides patch-time defaults immediately without re-patching.
+ * Live on-device runtime preferences for the MovingLife Body Composition Companion:
+ * - Theme (auto / light / dark / amoled) & Accent (teal / emerald / blue / coral / violet)
+ * - Metric (kg, cm) vs. Imperial (lb, in, ft'in") formatting & conversion
+ * - Clinical engine overrides (BMR formula, activity level, DEXA fat calibration offset)
+ * - Active multi-user profile & per-user scoped manual tape measurements and custom goals
+ * - Per-widget theme & opacity styles
  */
 @SuppressWarnings("unused")
 public class MovingLifePrefs {
@@ -53,37 +55,68 @@ public class MovingLifePrefs {
         return c != null ? c.getSharedPreferences(PREFS, Context.MODE_PRIVATE) : null;
     }
 
+    private static String activeUserSuffix(Context ctx) {
+        String uid = getSelectedUserId(ctx);
+        if (uid == null || uid.isEmpty()) {
+            MovingLifeWidgetBridge.UserProfile active = MovingLifeWidgetBridge.getActiveProfile();
+            if (active != null && active.userId != null && !active.userId.isEmpty()) {
+                uid = active.userId;
+            }
+        }
+        return (uid != null && !uid.isEmpty()) ? ("_" + uid) : "";
+    }
+
+    private static boolean allowLegacyGlobalFallback() {
+        return MovingLifeWidgetBridge.getProfiles().size() <= 1;
+    }
+
     // --- Theme & Accent ---
 
     public static String getThemeStyle(Context ctx) {
         SharedPreferences p = prefs(ctx);
         if (p != null) {
             String v = p.getString(KEY_THEME, null);
-            if (v != null && !v.isEmpty()) return v;
+            if (v != null && !v.isEmpty()) return normalizeTheme(v);
         }
-        return MovingLifeThemeEngine.readThemeStyle();
+        return normalizeTheme(MovingLifeThemeEngine.readThemeStyle());
+    }
+
+    public static String normalizeTheme(String raw) {
+        if ("light".equals(raw) || "dark".equals(raw) || "amoled".equals(raw) || "auto".equals(raw)) {
+            return raw;
+        }
+        if ("midnight".equals(raw) || "slate".equals(raw)) return "dark";
+        return "auto";
     }
 
     public static void setThemeStyle(Context ctx, String style) {
         SharedPreferences p = prefs(ctx);
-        if (p != null && style != null) p.edit().putString(KEY_THEME, style).apply();
+        if (p != null && style != null) p.edit().putString(KEY_THEME, normalizeTheme(style)).apply();
     }
 
     public static String getAccent(Context ctx) {
         SharedPreferences p = prefs(ctx);
         if (p != null) {
             String v = p.getString(KEY_ACCENT, null);
-            if (v != null && !v.isEmpty()) return v;
+            if (v != null && !v.isEmpty()) return normalizeAccent(v);
         }
-        return MovingLifeThemeEngine.readAccent();
+        return normalizeAccent(MovingLifeThemeEngine.readAccent());
+    }
+
+    public static String normalizeAccent(String raw) {
+        if ("emerald".equals(raw) || "blue".equals(raw) || "coral".equals(raw) || "violet".equals(raw) || "teal".equals(raw)) {
+            return raw;
+        }
+        if ("gold".equals(raw)) return "coral";
+        return "teal";
     }
 
     public static void setAccent(Context ctx, String accent) {
         SharedPreferences p = prefs(ctx);
-        if (p != null && accent != null) p.edit().putString(KEY_ACCENT, accent).apply();
+        if (p != null && accent != null) p.edit().putString(KEY_ACCENT, normalizeAccent(accent)).apply();
     }
 
-    // --- Units (kg/cm vs lb/in) ---
+    // --- Units (Metric kg/cm vs. Imperial lb/in) ---
 
     public static boolean isImperial(Context ctx) {
         SharedPreferences p = prefs(ctx);
@@ -118,6 +151,32 @@ public class MovingLifePrefs {
         float v = displayWeight(deltaKg, imperial);
         if (Math.abs(v) < 0.05f) return "0.0 " + weightUnit(imperial);
         return String.format(Locale.US, "%+.1f %s", v, weightUnit(imperial));
+    }
+
+    public static float displayLength(float cm, boolean imperial) {
+        return imperial ? (cm / 2.54f) : cm;
+    }
+
+    public static float toCm(float displayVal, boolean imperial) {
+        return imperial ? (displayVal * 2.54f) : displayVal;
+    }
+
+    public static String lengthUnit(boolean imperial) {
+        return imperial ? "in" : "cm";
+    }
+
+    public static String formatLength(float cm, boolean imperial) {
+        if (cm <= 0.1f) return "--";
+        return String.format(Locale.US, "%.1f %s", displayLength(cm, imperial), lengthUnit(imperial));
+    }
+
+    public static String formatHeight(float cm, boolean imperial) {
+        if (cm <= 50f) return "--";
+        if (!imperial) return Math.round(cm) + " cm";
+        int totalIn = Math.round(cm / 2.54f);
+        int ft = totalIn / 12;
+        int in = totalIn % 12;
+        return ft + "'" + in + "\"";
     }
 
     // --- Calculation Engine Overrides ---
@@ -185,71 +244,99 @@ public class MovingLifePrefs {
         }
     }
 
-    // --- Manual Tape Measurements (cm) ---
+    // --- Per-User Manual Tape Measurements (canonical cm) ---
 
     public static void saveManualTape(Context ctx, float neck, float waist, float hip, float chest, float arm, float thigh) {
         SharedPreferences p = prefs(ctx);
         if (p == null) return;
+        String sfx = activeUserSuffix(ctx);
         SharedPreferences.Editor ed = p.edit();
-        if (neck > 0f) ed.putFloat(KEY_TAPE_NECK, neck);
-        if (waist > 0f) ed.putFloat(KEY_TAPE_WAIST, waist);
-        if (hip > 0f) ed.putFloat(KEY_TAPE_HIP, hip);
-        if (chest > 0f) ed.putFloat(KEY_TAPE_CHEST, chest);
-        if (arm > 0f) ed.putFloat(KEY_TAPE_ARM, arm);
-        if (thigh > 0f) ed.putFloat(KEY_TAPE_THIGH, thigh);
+        if (neck > 0f) ed.putFloat(KEY_TAPE_NECK + sfx, neck);
+        if (waist > 0f) ed.putFloat(KEY_TAPE_WAIST + sfx, waist);
+        if (hip > 0f) ed.putFloat(KEY_TAPE_HIP + sfx, hip);
+        if (chest > 0f) ed.putFloat(KEY_TAPE_CHEST + sfx, chest);
+        if (arm > 0f) ed.putFloat(KEY_TAPE_ARM + sfx, arm);
+        if (thigh > 0f) ed.putFloat(KEY_TAPE_THIGH + sfx, thigh);
         ed.apply();
     }
 
     public static float[] getManualTape(Context ctx) {
         SharedPreferences p = prefs(ctx);
         if (p == null) return new float[]{0, 0, 0, 0, 0, 0};
+        String sfx = activeUserSuffix(ctx);
+        boolean fb = allowLegacyGlobalFallback();
         return new float[]{
-                p.getFloat(KEY_TAPE_NECK, 0f),
-                p.getFloat(KEY_TAPE_WAIST, 0f),
-                p.getFloat(KEY_TAPE_HIP, 0f),
-                p.getFloat(KEY_TAPE_CHEST, 0f),
-                p.getFloat(KEY_TAPE_ARM, 0f),
-                p.getFloat(KEY_TAPE_THIGH, 0f),
+                readScopedFloat(p, KEY_TAPE_NECK, sfx, fb),
+                readScopedFloat(p, KEY_TAPE_WAIST, sfx, fb),
+                readScopedFloat(p, KEY_TAPE_HIP, sfx, fb),
+                readScopedFloat(p, KEY_TAPE_CHEST, sfx, fb),
+                readScopedFloat(p, KEY_TAPE_ARM, sfx, fb),
+                readScopedFloat(p, KEY_TAPE_THIGH, sfx, fb),
         };
     }
 
-    // --- Custom 2.0 Goal ---
+    // --- Per-User Custom Goal ---
 
     public static void saveCustomGoal(Context ctx, float startKg, float targetKg, float targetFatPct, long endSec) {
         SharedPreferences p = prefs(ctx);
         if (p == null) return;
+        String sfx = activeUserSuffix(ctx);
         p.edit()
-                .putFloat(KEY_GOAL_START_KG, startKg)
-                .putFloat(KEY_GOAL_WEIGHT, targetKg)
-                .putFloat(KEY_GOAL_FAT, targetFatPct)
-                .putLong(KEY_GOAL_END_SEC, endSec)
+                .putFloat(KEY_GOAL_START_KG + sfx, startKg)
+                .putFloat(KEY_GOAL_WEIGHT + sfx, targetKg)
+                .putFloat(KEY_GOAL_FAT + sfx, targetFatPct)
+                .putLong(KEY_GOAL_END_SEC + sfx, endSec)
                 .apply();
     }
 
     public static void clearCustomGoal(Context ctx) {
         SharedPreferences p = prefs(ctx);
         if (p == null) return;
-        p.edit().remove(KEY_GOAL_START_KG).remove(KEY_GOAL_WEIGHT).remove(KEY_GOAL_FAT).remove(KEY_GOAL_END_SEC).apply();
+        String sfx = activeUserSuffix(ctx);
+        SharedPreferences.Editor ed = p.edit()
+                .remove(KEY_GOAL_START_KG + sfx)
+                .remove(KEY_GOAL_WEIGHT + sfx)
+                .remove(KEY_GOAL_FAT + sfx)
+                .remove(KEY_GOAL_END_SEC + sfx);
+        if (allowLegacyGlobalFallback()) {
+            ed.remove(KEY_GOAL_START_KG).remove(KEY_GOAL_WEIGHT).remove(KEY_GOAL_FAT).remove(KEY_GOAL_END_SEC);
+        }
+        ed.apply();
     }
 
     public static float getCustomGoalWeightKg(Context ctx) {
         SharedPreferences p = prefs(ctx);
-        return p != null ? p.getFloat(KEY_GOAL_WEIGHT, 0f) : 0f;
+        if (p == null) return 0f;
+        return readScopedFloat(p, KEY_GOAL_WEIGHT, activeUserSuffix(ctx), allowLegacyGlobalFallback());
     }
 
     public static float getCustomGoalStartKg(Context ctx) {
         SharedPreferences p = prefs(ctx);
-        return p != null ? p.getFloat(KEY_GOAL_START_KG, 0f) : 0f;
+        if (p == null) return 0f;
+        return readScopedFloat(p, KEY_GOAL_START_KG, activeUserSuffix(ctx), allowLegacyGlobalFallback());
     }
 
     public static float getCustomGoalFatPct(Context ctx) {
         SharedPreferences p = prefs(ctx);
-        return p != null ? p.getFloat(KEY_GOAL_FAT, 0f) : 0f;
+        if (p == null) return 0f;
+        return readScopedFloat(p, KEY_GOAL_FAT, activeUserSuffix(ctx), allowLegacyGlobalFallback());
     }
 
     public static long getCustomGoalEndSec(Context ctx) {
         SharedPreferences p = prefs(ctx);
-        return p != null ? p.getLong(KEY_GOAL_END_SEC, 0L) : 0L;
+        if (p == null) return 0L;
+        String sfx = activeUserSuffix(ctx);
+        if (!sfx.isEmpty() && p.contains(KEY_GOAL_END_SEC + sfx)) {
+            return p.getLong(KEY_GOAL_END_SEC + sfx, 0L);
+        }
+        return allowLegacyGlobalFallback() ? p.getLong(KEY_GOAL_END_SEC, 0L) : 0L;
+    }
+
+    private static float readScopedFloat(SharedPreferences p, String base, String sfx, boolean legacyFallback) {
+        if (!sfx.isEmpty() && p.contains(base + sfx)) {
+            return p.getFloat(base + sfx, 0f);
+        }
+        return legacyFallback ? p.getFloat(base, 0f) : 0f;
     }
 
     // --- Per-Widget Theme & Opacity ---
@@ -257,8 +344,10 @@ public class MovingLifePrefs {
     public static String getWidgetTheme(Context ctx, int appWidgetId) {
         SharedPreferences p = prefs(ctx);
         if (p != null) {
-            String specific = p.getString(PREFIX_W_THEME + appWidgetId, null);
-            if (specific != null && !specific.isEmpty()) return specific;
+            if (appWidgetId > 0) {
+                String specific = p.getString(PREFIX_W_THEME + appWidgetId, null);
+                if (specific != null && !specific.isEmpty()) return specific;
+            }
             String def = p.getString(KEY_W_DEF_THEME, null);
             if (def != null && !def.isEmpty()) return def;
         }
@@ -268,7 +357,7 @@ public class MovingLifePrefs {
     public static int getWidgetOpacity(Context ctx, int appWidgetId) {
         SharedPreferences p = prefs(ctx);
         if (p != null) {
-            if (p.contains(PREFIX_W_OPACITY + appWidgetId)) {
+            if (appWidgetId > 0 && p.contains(PREFIX_W_OPACITY + appWidgetId)) {
                 return clampOpacity(p.getInt(PREFIX_W_OPACITY + appWidgetId, 100));
             }
             if (p.contains(KEY_W_DEF_OPACITY)) {
@@ -283,7 +372,7 @@ public class MovingLifePrefs {
         if (p == null) return;
         int op = clampOpacity(opacity);
         SharedPreferences.Editor ed = p.edit();
-        if (applyAll) {
+        if (applyAll || appWidgetId <= 0) {
             for (String k : p.getAll().keySet()) {
                 if (k.startsWith(PREFIX_W_THEME) || k.startsWith(PREFIX_W_OPACITY)) ed.remove(k);
             }

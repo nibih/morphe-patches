@@ -10,6 +10,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.CheckBox;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -21,13 +22,15 @@ import java.util.Arrays;
 import java.util.Locale;
 
 /**
- * On-device widget theme & opacity configurator for MovingLife 2.0 home-screen widgets
- * (AMOLED / Midnight / Light / Transparent / Auto + Opacity 0-100% + Apply-to-all).
+ * On-device Material 3 widget theme & opacity configurator for MovingLife home-screen widgets.
+ * Supports both per-widget configuration (via launcher reconfigure) and global default editing
+ * (launched directly from Account & Companion -> Widget style defaults).
  */
 @SuppressWarnings("unused")
 public class MovingLifeWidgetConfigActivity extends Activity {
 
     private int appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+    private boolean globalDefaultsMode = false;
     private String selectedTheme = "auto";
     private int selectedOpacity = 100;
 
@@ -43,7 +46,7 @@ public class MovingLifeWidgetConfigActivity extends Activity {
     private MovingLifeWidgetBridge.Snapshot snap;
 
     private static final String[] THEME_KEYS = {"auto", "amoled", "midnight", "light", "transparent"};
-    private static final String[] THEME_LABELS = {"Auto", "AMOLED", "Midnight", "Light", "Clear"};
+    private static final String[] THEME_LABELS = {"Auto", "AMOLED", "Dark", "Light", "Clear"};
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -56,58 +59,61 @@ public class MovingLifeWidgetConfigActivity extends Activity {
         if (intent != null && intent.getExtras() != null) {
             appWidgetId = intent.getExtras().getInt(
                     AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+            globalDefaultsMode = intent.getBooleanExtra("ml_global_defaults", false);
         }
-        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID && !globalDefaultsMode) {
             finish();
             return;
         }
 
         uiP = MovingLifeThemeEngine.palette(this);
-        selectedTheme = MovingLifePrefs.getWidgetTheme(this, appWidgetId);
-        selectedOpacity = MovingLifePrefs.getWidgetOpacity(this, appWidgetId);
+        MovingLifeThemeEngine.applySystemBars(this, uiP);
+        selectedTheme = MovingLifePrefs.getWidgetTheme(this, globalDefaultsMode ? 0 : appWidgetId);
+        selectedOpacity = MovingLifePrefs.getWidgetOpacity(this, globalDefaultsMode ? 0 : appWidgetId);
         snap = MovingLifeWidgetBridge.computeSnapshot(this);
-
-        if (getWindow() != null) {
-            try {
-                getWindow().setStatusBarColor(uiP.bg);
-                getWindow().setNavigationBarColor(uiP.bg);
-            } catch (Throwable ignored) {
-            }
-        }
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(uiP.bg);
         scroll.setFillViewport(true);
 
-        LinearLayout root = new LinearLayout(this);
+        final LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(42), dp(18), dp(24));
+        root.setPadding(dp(18), dp(42), dp(18), dp(28));
         scroll.addView(root, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        scroll.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                int top = Math.max(dp(32), insets.getSystemWindowInsetTop() + dp(14));
+                int bot = Math.max(dp(24), insets.getSystemWindowInsetBottom() + dp(18));
+                root.setPadding(dp(18), top, dp(18), bot);
+                return insets;
+            }
+        });
+
         TextView title = new TextView(this);
-        title.setText("MOVINGLIFE 2.0 WIDGET");
+        title.setText(globalDefaultsMode ? "Widget style defaults" : "Configure widget");
         title.setTextColor(uiP.textPrimary);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f);
         title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        title.setLetterSpacing(0.05f);
         root.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("Customize surface theme and background opacity");
+        sub.setText("Choose surface theme and background transparency");
         sub.setTextColor(uiP.textSecondary);
-        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         subLp.topMargin = dp(4);
-        subLp.bottomMargin = dp(16);
+        subLp.bottomMargin = dp(18);
         root.addView(sub, subLp);
 
         // Live Preview Backdrop
         LinearLayout previewStage = new LinearLayout(this);
         previewStage.setOrientation(LinearLayout.VERTICAL);
         previewStage.setPadding(dp(14), dp(18), dp(14), dp(18));
-        previewStage.setBackground(MovingLifeThemeEngine.roundedCard(0xFF1A2233, uiP.border, dp(22), dp(1)));
+        previewStage.setBackground(MovingLifeThemeEngine.roundedCard(uiP.surfaceElevated, 0, dp(24), 0));
 
         previewCard = new LinearLayout(this);
         previewCard.setOrientation(LinearLayout.VERTICAL);
@@ -126,7 +132,7 @@ public class MovingLifeWidgetConfigActivity extends Activity {
         previewDelta = new TextView(this);
         previewDelta.setText(snap.synced && !snap.deltaText.isEmpty() ? snap.deltaText : "-0.3 kg");
         previewDelta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        previewDelta.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        previewDelta.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         dLp.leftMargin = dp(10);
@@ -149,7 +155,7 @@ public class MovingLifeWidgetConfigActivity extends Activity {
 
         previewChart = new ImageView(this);
         previewChart.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
         cLp.topMargin = dp(8);
         previewCard.addView(previewChart, cLp);
 
@@ -159,10 +165,7 @@ public class MovingLifeWidgetConfigActivity extends Activity {
         psLp.bottomMargin = dp(18);
         root.addView(previewStage, psLp);
 
-        // Theme Picker
-        TextView tLbl = makeSectionLabel("WIDGET THEME");
-        root.addView(tLbl);
-
+        root.addView(makeSectionLabel("Surface style"));
         LinearLayout pillRow = new LinearLayout(this);
         pillRow.setOrientation(LinearLayout.HORIZONTAL);
         themePills = new TextView[THEME_KEYS.length];
@@ -171,8 +174,9 @@ public class MovingLifeWidgetConfigActivity extends Activity {
             TextView tv = new TextView(this);
             tv.setText(THEME_LABELS[i]);
             tv.setGravity(Gravity.CENTER);
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-            tv.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            tv.setMinimumHeight(dp(44));
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
             tv.setPadding(dp(4), dp(10), dp(4), dp(10));
             tv.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -193,12 +197,11 @@ public class MovingLifeWidgetConfigActivity extends Activity {
         }
         LinearLayout.LayoutParams prLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        prLp.topMargin = dp(6);
-        prLp.bottomMargin = dp(16);
+        prLp.topMargin = dp(8);
+        prLp.bottomMargin = dp(18);
         root.addView(pillRow, prLp);
 
-        // Opacity Slider
-        opacityLabel = makeSectionLabel("BACKGROUND OPACITY: " + selectedOpacity + "%");
+        opacityLabel = makeSectionLabel("Background opacity: " + selectedOpacity + "%");
         root.addView(opacityLabel);
 
         final SeekBar seek = new SeekBar(this);
@@ -220,73 +223,97 @@ public class MovingLifeWidgetConfigActivity extends Activity {
         root.addView(seek, skLp);
 
         final CheckBox applyAll = new CheckBox(this);
-        applyAll.setText("Apply style to all MovingLife widgets");
+        applyAll.setText("Apply to all MovingLife widgets");
         applyAll.setTextColor(uiP.textSecondary);
-        applyAll.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        applyAll.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        if (globalDefaultsMode) {
+            applyAll.setChecked(true);
+            applyAll.setVisibility(View.GONE);
+        }
         LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cbLp.bottomMargin = dp(18);
         root.addView(applyAll, cbLp);
 
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+
+        TextView cancelBtn = new TextView(this);
+        cancelBtn.setText("Cancel");
+        cancelBtn.setGravity(Gravity.CENTER);
+        cancelBtn.setMinimumHeight(dp(48));
+        cancelBtn.setTextColor(uiP.textPrimary);
+        cancelBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        cancelBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        cancelBtn.setBackground(MovingLifeThemeEngine.roundedCard(uiP.surfaceElevated, 0, dp(14), 0));
+        cancelBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { finish(); }
+        });
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        clp.rightMargin = dp(6);
+        footer.addView(cancelBtn, clp);
+
         TextView saveBtn = new TextView(this);
-        saveBtn.setText("Save Widget");
+        saveBtn.setText("Save");
         saveBtn.setGravity(Gravity.CENTER);
-        saveBtn.setTextColor(0xFF041214);
+        saveBtn.setMinimumHeight(dp(48));
+        saveBtn.setTextColor(uiP.onAccent);
         saveBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        saveBtn.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        saveBtn.setPadding(dp(14), dp(13), dp(14), dp(13));
-        saveBtn.setBackground(MovingLifeThemeEngine.roundedCard(uiP.accent, 0, dp(16), 0));
+        saveBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        saveBtn.setBackground(MovingLifeThemeEngine.roundedCard(uiP.accent, 0, dp(14), 0));
         saveBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 MovingLifePrefs.saveWidgetStyle(
                         MovingLifeWidgetConfigActivity.this,
-                        appWidgetId, selectedTheme, selectedOpacity, applyAll.isChecked());
+                        globalDefaultsMode ? 0 : appWidgetId,
+                        selectedTheme, selectedOpacity, globalDefaultsMode || applyAll.isChecked());
                 MovingLifeWidgetBridge.refreshAllWidgets(MovingLifeWidgetConfigActivity.this);
-                Intent result = new Intent();
-                result.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
-                setResult(RESULT_OK, result);
+                if (!globalDefaultsMode) {
+                    Intent result = new Intent();
+                    result.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
+                    setResult(RESULT_OK, result);
+                }
                 finish();
             }
         });
-        root.addView(saveBtn);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        slp.leftMargin = dp(6);
+        footer.addView(saveBtn, slp);
+        root.addView(footer);
 
         setContentView(scroll);
         updatePreview();
+        scroll.requestApplyInsets();
     }
 
     private void updatePreview() {
         for (int i = 0; i < THEME_KEYS.length; i++) {
             boolean sel = THEME_KEYS[i].equals(selectedTheme);
-            themePills[i].setTextColor(sel ? 0xFF041214 : uiP.textSecondary);
+            themePills[i].setTextColor(sel ? uiP.onPrimaryContainer : uiP.textSecondary);
             themePills[i].setBackground(MovingLifeThemeEngine.roundedCard(
-                    sel ? uiP.accent : uiP.surfaceElevated, sel ? 0 : uiP.border, dp(12), sel ? 0 : dp(1)));
+                    sel ? uiP.primaryContainer : uiP.surface, 0, dp(12), 0));
         }
-        opacityLabel.setText(String.format(Locale.US, "BACKGROUND OPACITY: %d%%", selectedOpacity));
+        opacityLabel.setText(String.format(Locale.US, "Background opacity: %d%%", selectedOpacity));
 
         boolean dark = resolveDark(selectedTheme);
         int baseFill;
-        int border;
         if ("amoled".equals(selectedTheme)) {
             baseFill = 0x050608;
-            border = 0xFF232A3B;
         } else if ("midnight".equals(selectedTheme) || ("auto".equals(selectedTheme) && dark)) {
-            baseFill = 0x121722;
-            border = 0xFF2A3347;
+            baseFill = 0x171E1E;
         } else if ("transparent".equals(selectedTheme)) {
             baseFill = 0x050608;
-            border = 0x33FFFFFF;
         } else {
-            baseFill = 0xFCFCF8;
-            border = 0xFFE6E4DE;
+            baseFill = 0xFFFFFF;
         }
         int alpha = Math.round(selectedOpacity * 2.55f);
         int fill = (alpha << 24) | baseFill;
-        previewCard.setBackground(MovingLifeThemeEngine.roundedCard(fill, alpha > 15 ? border : 0x26FFFFFF, dp(22), dp(1)));
+        previewCard.setBackground(MovingLifeThemeEngine.roundedCard(fill, alpha > 15 ? 0 : 0x26FFFFFF, dp(22), alpha > 15 ? 0 : dp(1)));
 
-        int titleCol = dark ? 0xFFF3F6FC : 0xFF2B2B28;
-        int subCol = dark ? 0xB8F3F6FC : 0xFF6E6A65;
-        int accCol = dark ? uiP.accent : 0xFF1C7898;
+        int titleCol = dark ? 0xFFE8F0EF : 0xFF161D1D;
+        int subCol = dark ? 0xB8E8F0EF : 0xFF5A6867;
+        int accCol = MovingLifeWeightWidgetProvider.resolveWidgetAccent(this, dark);
 
         previewWeight.setTextColor(titleCol);
         previewDelta.setTextColor(accCol);
@@ -296,7 +323,7 @@ public class MovingLifeWidgetConfigActivity extends Activity {
         java.util.List<Float> sample = (snap.history != null && snap.history.size() >= 2)
                 ? snap.history
                 : Arrays.asList(69.5f, 69.2f, 69.4f, 68.9f, 68.7f, 68.4f);
-        Bitmap bmp = MovingLifeWidgetBridge.renderSparkline(sample, dark, 480, 68);
+        Bitmap bmp = MovingLifeWidgetBridge.renderSparkline(sample, dark, accCol, 480, 68);
         previewChart.setImageBitmap(bmp);
     }
 
@@ -309,10 +336,9 @@ public class MovingLifeWidgetConfigActivity extends Activity {
     private TextView makeSectionLabel(String text) {
         TextView tv = new TextView(this);
         tv.setText(text);
-        tv.setTextColor(uiP.textMuted);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-        tv.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        tv.setLetterSpacing(0.06f);
+        tv.setTextColor(uiP.textSecondary);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         return tv;
     }
 

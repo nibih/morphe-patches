@@ -48,8 +48,8 @@ private val HomeActivityOnResumeFingerprint = Fingerprint(
  */
 @Suppress("unused")
 val movingLifeUiRevampPatch = bytecodePatch(
-    name = "MovingLife 2.0 Fitness Lab UI",
-    description = "Revamps MovingLife with a global Dark/AMOLED theme and a 4-tab MovingLife 2.0 Fitness Lab (Overview, Interactive Trends & Export, Body Lab with US Navy Tape Fusion & 8-electrode heatmap, Macro Coach, and Live Settings).",
+    name = "Body Composition Companion UI",
+    description = "Adds a first-party Material 3 Body Composition Companion (Today, Trends, Body, Goals) with Auto Light/Dark/AMOLED theming, tappable Healthy Range metric explainers, US Navy tape fusion, live settings, and native scale companion bridge.",
     default = true,
 ) {
     compatibleWith(MOVINGLIFE_COMPATIBILITY)
@@ -57,37 +57,38 @@ val movingLifeUiRevampPatch = bytecodePatch(
 
     val themeStyle by stringOption(
         key = "themeStyle",
-        default = "amoled",
+        default = "auto",
         values = mapOf(
-            "AMOLED Black (recommended)" to "amoled",
-            "Midnight Charcoal" to "midnight",
-            "Slate Dark" to "slate",
+            "Auto (Follow System Light/Dark)" to "auto",
+            "Light (Daylight)" to "light",
+            "Material Dark" to "dark",
+            "AMOLED Black" to "amoled",
         ),
-        title = "Dark surface style",
-        description = "Default dark surface style (can also be switched live inside MovingLife 2.0 Settings).",
+        title = "Surface theme",
+        description = "Default surface theme (can also be switched live anytime from your Profile Avatar menu).",
         required = true,
     )
 
     val accentColor by stringOption(
         key = "accentColor",
-        default = "cyan",
+        default = "teal",
         values = mapOf(
-            "Electric Cyan (default)" to "cyan",
-            "Emerald Green" to "emerald",
-            "Pulse Coral" to "coral",
-            "Hyper Violet" to "violet",
-            "Solar Gold" to "gold",
+            "Health Teal (default)" to "teal",
+            "Sage Emerald" to "emerald",
+            "Ocean Blue" to "blue",
+            "Warm Coral" to "coral",
+            "Soft Violet" to "violet",
         ),
         title = "Accent color",
-        description = "Default glow and chart accent color (can also be switched live inside MovingLife 2.0 Settings).",
+        description = "Default brand accent color (can also be switched live anytime from your Profile Avatar menu).",
         required = true,
     )
 
     val startInLab by booleanOption(
         key = "startInLab",
         default = true,
-        title = "Launch directly into MovingLife 2.0",
-        description = "Open directly into the 4-tab MovingLife 2.0 Fitness Lab (you can switch to Classic view anytime with 1 tap).",
+        title = "Open into Body Composition Companion",
+        description = "Launch directly into the Body Composition Companion (you can open MovingLife's native view anytime from the Profile Avatar menu).",
         required = true,
     )
 

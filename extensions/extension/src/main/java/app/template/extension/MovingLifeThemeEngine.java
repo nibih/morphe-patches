@@ -1,6 +1,9 @@
 package app.template.extension;
 
 import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -14,9 +17,8 @@ import android.widget.EditText;
 import android.widget.TextView;
 
 /**
- * Global Dark / AMOLED Fitness Lab palette & non-destructive view-tree restyler for MovingLife.
- * Keeps all BLE/Wi-Fi drivers and native layouts functional while unifying every screen into a
- * cohesive Whoop / Oura / Garmin dark aesthetic.
+ * Material 3 Tonal Palette (Auto Light / Material Dark / AMOLED) & non-destructive view-tree
+ * restyler for the MovingLife Body Composition Companion.
  */
 @SuppressWarnings("unused")
 public class MovingLifeThemeEngine {
@@ -25,11 +27,11 @@ public class MovingLifeThemeEngine {
     private static final int TAG_STYLED_KEY = 0x5F4D4C01;
 
     public static String readThemeStyle() {
-        return "amoled"; // Patched at build time by MovingLifeUiRevampPatch.
+        return "auto"; // Patched at build time by MovingLifeUiRevampPatch.
     }
 
     public static String readAccent() {
-        return "cyan"; // Patched at build time by MovingLifeUiRevampPatch.
+        return "teal"; // Patched at build time by MovingLifeUiRevampPatch.
     }
 
     public static String readStartInLab() {
@@ -37,61 +39,137 @@ public class MovingLifeThemeEngine {
     }
 
     public static final class LabPalette {
+        public final boolean isDark;
         public final int bg;
         public final int surface;
         public final int surfaceElevated;
         public final int border;
+        public final int divider;
+        public final int trackBg;
         public final int textPrimary;
         public final int textSecondary;
         public final int textMuted;
         public final int accent;
+        public final int onAccent;
         public final int accentSoft;
+        public final int primaryContainer;
+        public final int onPrimaryContainer;
         public final int emerald;
         public final int amber;
         public final int coral;
         public final int violet;
 
-        LabPalette(String style, String accentKey) {
-            if ("slate".equals(style)) {
-                bg = 0xFF111622;
-                surface = 0xFF1A2233;
-                surfaceElevated = 0xFF232E45;
-                border = 0xFF313F5C;
-            } else if ("midnight".equals(style)) {
-                bg = 0xFF0C0F16;
-                surface = 0xFF151A26;
-                surfaceElevated = 0xFF1E2536;
-                border = 0xFF2A3347;
-            } else {
-                // Pure AMOLED Fitness Lab
-                bg = 0xFF050608;
-                surface = 0xFF10131C;
-                surfaceElevated = 0xFF171C28;
-                border = 0xFF232A3B;
-            }
-            textPrimary = 0xFFF3F6FC;
-            textSecondary = 0xFFA4B0C5;
-            textMuted = 0xFF6B778D;
-            emerald = 0xFF22E58A;
-            amber = 0xFFFFB547;
-            coral = 0xFFFF5C77;
-            violet = 0xFFA67BFF;
+        LabPalette(String resolvedStyle, String accentKey) {
+            boolean dark = !"light".equals(resolvedStyle);
+            this.isDark = dark;
 
-            if ("emerald".equals(accentKey)) {
-                accent = 0xFF22E58A;
-                accentSoft = 0x2622E58A;
-            } else if ("coral".equals(accentKey)) {
-                accent = 0xFFFF5C77;
-                accentSoft = 0x26FF5C77;
-            } else if ("violet".equals(accentKey)) {
-                accent = 0xFFA67BFF;
-                accentSoft = 0x26A67BFF;
-            } else if ("gold".equals(accentKey)) {
-                accent = 0xFFFFB547;
-                accentSoft = 0x26FFB547;
+            if (!dark) {
+                // Material 3 Daylight Sage-Tinted Neutral (Google Health / Fitbit light surface)
+                bg = 0xFFF4F7F6;
+                surface = 0xFFFFFFFF;
+                surfaceElevated = 0xFFEAF0EE;
+                border = 0x16161D1D;
+                divider = 0x14161D1D;
+                trackBg = 0x1A161D1D;
+                textPrimary = 0xFF161D1D;
+                textSecondary = 0xFF424E4D;
+                textMuted = 0xFF5A6867;
+                emerald = 0xFF198754;
+                amber = 0xFFC27200;
+                coral = 0xFFC83A52;
+                violet = 0xFF6B53C8;
+
+                if ("emerald".equals(accentKey)) {
+                    accent = 0xFF157A4C;
+                    onAccent = 0xFFFFFFFF;
+                    accentSoft = 0x1E157A4C;
+                    primaryContainer = 0xFFC7F0DA;
+                    onPrimaryContainer = 0xFF002111;
+                } else if ("blue".equals(accentKey)) {
+                    accent = 0xFF1A65C2;
+                    onAccent = 0xFFFFFFFF;
+                    accentSoft = 0x1E1A65C2;
+                    primaryContainer = 0xFFD4E4FF;
+                    onPrimaryContainer = 0xFF001C3B;
+                } else if ("coral".equals(accentKey)) {
+                    accent = 0xFFC44536;
+                    onAccent = 0xFFFFFFFF;
+                    accentSoft = 0x1EC44536;
+                    primaryContainer = 0xFFFFDAD4;
+                    onPrimaryContainer = 0xFF3E0500;
+                } else if ("violet".equals(accentKey)) {
+                    accent = 0xFF644BC2;
+                    onAccent = 0xFFFFFFFF;
+                    accentSoft = 0x1E644BC2;
+                    primaryContainer = 0xFFE8DDFF;
+                    onPrimaryContainer = 0xFF20005E;
+                } else {
+                    // Default Health Teal
+                    accent = 0xFF006A6A;
+                    onAccent = 0xFFFFFFFF;
+                    accentSoft = 0x1E006A6A;
+                    primaryContainer = 0xFFCCE8E7;
+                    onPrimaryContainer = 0xFF002020;
+                }
             } else {
-                accent = 0xFF00E5CC;
-                accentSoft = 0x2600E5CC;
+                boolean amoled = "amoled".equals(resolvedStyle);
+                if (amoled) {
+                    bg = 0xFF000000;
+                    surface = 0xFF0E1216;
+                    surfaceElevated = 0xFF181E26;
+                    border = 0x22FFFFFF;
+                    divider = 0x18FFFFFF;
+                    trackBg = 0x20FFFFFF;
+                    textPrimary = 0xFFF2F6FA;
+                    textSecondary = 0xFFB2BFCF;
+                    textMuted = 0xFF8E9BB0;
+                } else {
+                    bg = 0xFF0F1414;
+                    surface = 0xFF171E1E;
+                    surfaceElevated = 0xFF212B2B;
+                    border = 0x1EFFFFFF;
+                    divider = 0x16FFFFFF;
+                    trackBg = 0x1FFFFFFF;
+                    textPrimary = 0xFFE8F0EF;
+                    textSecondary = 0xFFB0BFBE;
+                    textMuted = 0xFF879897;
+                }
+                emerald = 0xFF3CE094;
+                amber = 0xFFFFB74D;
+                coral = 0xFFFF6B81;
+                violet = 0xFFB8A3FF;
+
+                if ("emerald".equals(accentKey)) {
+                    accent = 0xFF4EE09A;
+                    onAccent = 0xFF00381F;
+                    accentSoft = 0x264EE09A;
+                    primaryContainer = 0xFF00522F;
+                    onPrimaryContainer = 0xFF8BFAC0;
+                } else if ("blue".equals(accentKey)) {
+                    accent = 0xFF7BB4FF;
+                    onAccent = 0xFF003063;
+                    accentSoft = 0x267BB4FF;
+                    primaryContainer = 0xFF00478A;
+                    onPrimaryContainer = 0xFFD4E4FF;
+                } else if ("coral".equals(accentKey)) {
+                    accent = 0xFFFF8A7A;
+                    onAccent = 0xFF4E0E06;
+                    accentSoft = 0x26FF8A7A;
+                    primaryContainer = 0xFF7D2418;
+                    onPrimaryContainer = 0xFFFFDAD4;
+                } else if ("violet".equals(accentKey)) {
+                    accent = 0xFFC4B0FF;
+                    onAccent = 0xFF2D0D7A;
+                    accentSoft = 0x26C4B0FF;
+                    primaryContainer = 0xFF482C9E;
+                    onPrimaryContainer = 0xFFE8DDFF;
+                } else {
+                    accent = 0xFF4FD8D5;
+                    onAccent = 0xFF003737;
+                    accentSoft = 0x264FD8D5;
+                    primaryContainer = 0xFF004F4F;
+                    onPrimaryContainer = 0xFF9CF1EE;
+                }
             }
         }
     }
@@ -100,8 +178,49 @@ public class MovingLifeThemeEngine {
         return palette(null);
     }
 
-    public static LabPalette palette(android.content.Context ctx) {
-        return new LabPalette(MovingLifePrefs.getThemeStyle(ctx), MovingLifePrefs.getAccent(ctx));
+    public static LabPalette palette(Context ctx) {
+        String prefStyle = MovingLifePrefs.getThemeStyle(ctx);
+        String resolved;
+        if ("light".equals(prefStyle) || "dark".equals(prefStyle) || "amoled".equals(prefStyle)) {
+            resolved = prefStyle;
+        } else {
+            boolean sysDark = ctx != null
+                    && ((ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                    == Configuration.UI_MODE_NIGHT_YES);
+            resolved = sysDark ? "dark" : "light";
+        }
+        return new LabPalette(resolved, MovingLifePrefs.getAccent(ctx));
+    }
+
+    public static void applySystemBars(Activity activity, LabPalette p) {
+        if (activity == null || p == null) return;
+        try {
+            Window w = activity.getWindow();
+            if (w == null) return;
+            w.setBackgroundDrawable(new ColorDrawable(p.bg));
+            try {
+                w.setStatusBarColor(p.bg);
+                w.setNavigationBarColor(p.surface);
+            } catch (Throwable ignored) {
+            }
+            View decor = w.getDecorView();
+            if (decor != null) {
+                int flags = decor.getSystemUiVisibility();
+                if (p.isDark) {
+                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    }
+                } else {
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    }
+                }
+                decor.setSystemUiVisibility(flags);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     public static void applyGlobalDarkTheme(final Activity activity) {
@@ -109,24 +228,8 @@ public class MovingLifeThemeEngine {
         try {
             MovingLifePrefs.init(activity);
             final LabPalette p = palette(activity);
-            Window w = activity.getWindow();
-            if (w != null) {
-                w.setBackgroundDrawable(new ColorDrawable(p.bg));
-                try {
-                    w.setStatusBarColor(p.bg);
-                    w.setNavigationBarColor(p.bg);
-                } catch (Throwable ignored) {
-                }
-                View decor = w.getDecorView();
-                if (decor != null) {
-                    int flags = decor.getSystemUiVisibility();
-                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                    if (Build.VERSION.SDK_INT >= 26) {
-                        flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-                    }
-                    decor.setSystemUiVisibility(flags);
-                }
-            }
+            applySystemBars(activity, p);
+            if (!p.isDark) return;
 
             final View content = activity.findViewById(android.R.id.content);
             if (content == null) return;
@@ -166,7 +269,6 @@ public class MovingLifeThemeEngine {
                     v.setBackgroundColor(depth <= 2 ? p.bg : p.surface);
                 }
             } else if (bg instanceof GradientDrawable && v.getTag(TAG_STYLED_KEY) == null) {
-                // Leave custom colored badges/buttons untouched; only tag visited.
                 v.setTag(TAG_STYLED_KEY, Boolean.TRUE);
             }
 
@@ -222,17 +324,13 @@ public class MovingLifeThemeEngine {
         return gd;
     }
 
-    /**
-     * Skips MovingLife's repetitive onboarding guide screen when the user already has
-     * local weigh-ins stored in SQLite.
-     */
     public static boolean maybeSkipOnboarding(Activity activity) {
         if (activity == null) return false;
         try {
             if (!MovingLifeWidgetBridge.hasExistingLocalWeights(activity)) return false;
-            android.content.Intent i = new android.content.Intent();
+            Intent i = new Intent();
             i.setClassName(activity.getPackageName(), "com.moving.movinglife.ui.home.HomeActivity");
-            i.addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             activity.startActivity(i);
             activity.finish();
             return true;

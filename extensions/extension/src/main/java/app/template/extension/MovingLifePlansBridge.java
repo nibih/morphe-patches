@@ -37,6 +37,8 @@ public class MovingLifePlansBridge {
         try {
             int completed = getIntField(planObj, "completed", 0);
             if (completed != 0) return;
+            String uid = getStringField(planObj, "userId");
+            if (!MovingLifeWidgetBridge.isActiveUser(uid)) return;
 
             float wStart = getFloatField(planObj, "weightStart", 0f);
             float wTarget = getFloatField(planObj, "weightTarget", 0f);
@@ -70,13 +72,13 @@ public class MovingLifePlansBridge {
                     MovingLifeThemeEngine.LabPalette p = MovingLifeThemeEngine.palette(activity);
                     TextView pill = new TextView(activity);
                     pill.setTag(PILL_TAG);
-                    pill.setText("2.0 Insights & Coach");
-                    pill.setTextColor(0xFF041214);
-                    pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-                    pill.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-                    pill.setPadding(dp(activity, 14), dp(activity, 9), dp(activity, 14), dp(activity, 9));
-                    pill.setElevation(dp(activity, 6));
-                    pill.setBackground(MovingLifeThemeEngine.roundedCard(p.accent, 0, dp(activity, 20), 0));
+                    pill.setText("Body Insights");
+                    pill.setTextColor(p.onAccent);
+                    pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                    pill.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+                    pill.setPadding(dp(activity, 16), dp(activity, 11), dp(activity, 16), dp(activity, 11));
+                    pill.setElevation(dp(activity, 4));
+                    pill.setBackground(MovingLifeThemeEngine.roundedCard(p.accent, 0, dp(activity, 22), 0));
 
                     FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -151,7 +153,7 @@ public class MovingLifePlansBridge {
             LinearLayout compBox = makeCardBox(activity, p);
             MovingLifeLabCanvas.FourCompartmentBarView compBar = new MovingLifeLabCanvas.FourCompartmentBarView(activity, p);
             compBar.setData(s.waterPct, s.proteinPct, s.fatPct, s.bonePct);
-            compBox.addView(compBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 46)));
+            compBox.addView(compBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 56)));
             root.addView(compBox);
 
             addTile(activity, root, p, p.textPrimary,
@@ -183,7 +185,8 @@ public class MovingLifePlansBridge {
                 int dailyDeltaKcal = (int) Math.round((kgDelta * 7700.0) / daysLeft);
                 targetKcal = Math.max(Math.max(1200, s.bmr), Math.min(5000, tdee + dailyDeltaKcal));
 
-                String projection = computeProjectionLine(s.history, s.weightKg, s.planWeightTarget, s.planEndSec);
+                String projection = MovingLifeAccuracyBridge.formatEmaEtaLine(
+                        MovingLifeWidgetBridge.getRichHistory(), s.weightKg, s.planWeightTarget, s.planEndSec);
                 addTile(activity, root, p, p.accent,
                         String.format(Locale.US, "%s \u00B7 Target %s (%s/wk \u00B7 %s)",
                                 mode, MovingLifePrefs.formatWeight(s.planWeightTarget, imp),
@@ -203,7 +206,7 @@ public class MovingLifePlansBridge {
             LinearLayout mBox = makeCardBox(activity, p);
             MovingLifeLabCanvas.MacroSplitBarView mBar = new MovingLifeLabCanvas.MacroSplitBarView(activity, p);
             mBar.setData(macros[0], macros[1], macros[2]);
-            mBox.addView(mBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 44)));
+            mBox.addView(mBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 56)));
             root.addView(mBox);
         }
 
@@ -214,10 +217,10 @@ public class MovingLifePlansBridge {
         TextView closeBtn = new TextView(activity);
         closeBtn.setText("Close");
         closeBtn.setGravity(Gravity.CENTER);
-        closeBtn.setTextColor(0xFF041214);
-        closeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        closeBtn.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        closeBtn.setPadding(dp(activity, 12), dp(activity, 11), dp(activity, 12), dp(activity, 11));
+        closeBtn.setTextColor(p.onAccent);
+        closeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        closeBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        closeBtn.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 12));
         closeBtn.setBackground(MovingLifeThemeEngine.roundedCard(p.accent, 0, dp(activity, 14), 0));
         closeBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { dlg.dismiss(); }
@@ -302,6 +305,17 @@ public class MovingLifePlansBridge {
         card.addView(tvBody, bLp);
 
         root.addView(card);
+    }
+
+    private static String getStringField(Object obj, String name) {
+        try {
+            Field f = obj.getClass().getDeclaredField(name);
+            f.setAccessible(true);
+            Object v = f.get(obj);
+            return v instanceof String ? (String) v : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static long normalizeSec(long raw) {

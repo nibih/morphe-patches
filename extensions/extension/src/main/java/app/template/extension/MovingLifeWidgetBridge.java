@@ -86,7 +86,10 @@ public class MovingLifeWidgetBridge {
     private static volatile TapeSnapshot dbTapeSnapshot = null;
     private static volatile int unclaimedCount = 0;
     private static volatile int latestHeartRate = 0;
+    private static volatile int latestVfal = 0;
     private static volatile float latestHeightCm = 170f;
+    private static volatile long lastBootstrapMs = 0L;
+    private static volatile String lastBootstrapUid = "";
 
     public static final class UserProfile {
         public final String userId;
@@ -164,8 +167,17 @@ public class MovingLifeWidgetBridge {
     public static List<WeighInEntry> getRichHistory() { return cachedHistory; }
     public static int getUnclaimedCount() { return unclaimedCount; }
     public static int getLatestHeartRate() { return latestHeartRate; }
+    public static int getLatestVfal() { return latestVfal; }
+    public static void setLatestVfal(int vfal) { if (vfal > 0 && vfal <= 35) latestVfal = vfal; }
     public static float getLatestHeightCm() { return latestHeightCm; }
     public static Context getAppContext() { return appContext; }
+
+    public static boolean isActiveUser(String userId) {
+        if (cachedProfiles.size() <= 1) return true;
+        UserProfile active = activeProfile;
+        if (active == null || active.userId == null || active.userId.isEmpty()) return true;
+        return userId != null && active.userId.equals(userId);
+    }
 
     public static boolean hasExistingLocalWeights(Context context) {
         if (context == null) return false;
@@ -244,6 +256,15 @@ public class MovingLifeWidgetBridge {
         if (context == null) return;
         init(context);
         try {
+            long nowMs = System.currentTimeMillis();
+            String wantedUid = MovingLifePrefs.getSelectedUserId(context);
+            String wantedNorm = wantedUid != null ? wantedUid : "";
+            if (!forceRecomputeLatest && (nowMs - lastBootstrapMs) < 3000L
+                    && !cachedHistory.isEmpty()
+                    && (wantedNorm.isEmpty() || wantedNorm.equals(lastBootstrapUid))) {
+                return;
+            }
+
             String[] dbNames = context.databaseList();
             if (dbNames == null) return;
 
@@ -266,9 +287,14 @@ public class MovingLifeWidgetBridge {
             }
 
             String activeUid = resolveActiveProfile(context, foundProfiles);
-            if (forceRecomputeLatest) {
-                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-                        .remove(KEY_LATEST_TS).remove(KEY_TS_HISTORY).remove(KEY_HISTORY).apply();
+            String activeNorm = activeUid != null ? activeUid : "";
+            boolean profileChanged = !lastBootstrapUid.isEmpty() && !activeNorm.equals(lastBootstrapUid);
+            if (forceRecomputeLatest || profileChanged) {
+                cachedHistory = new ArrayList<>();
+                dbTapeSnapshot = null;
+                latestHeartRate = 0;
+                latestVfal = 0;
+                clearProfileSnapshotPrefs(context);
             }
 
             // Pass 2: Load weights, plan, circumferences, and unclaimed count for the active user.
@@ -280,7 +306,7 @@ public class MovingLifeWidgetBridge {
                 try {
                     db = SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
                     if (hasTable(db, "SWEIGHT")) {
-                        loadWeightsFromDb(db, activeUid);
+                        loadWeightsFromDb(context, db, activeUid);
                     }
                     if (hasTable(db, "SUSER_PLAN")) {
                         loadActivePlanFromDb(db, activeUid);
@@ -296,8 +322,27 @@ public class MovingLifeWidgetBridge {
                     closeQuiet(db);
                 }
             }
+            lastBootstrapUid = activeNorm;
+            lastBootstrapMs = System.currentTimeMillis();
         } catch (Throwable ignored) {
         }
+    }
+
+    private static void clearProfileSnapshotPrefs(Context context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .remove(KEY_WEIGHT).remove(KEY_PREV_WEIGHT).remove(KEY_FAT).remove(KEY_MUSCLE)
+                .remove(KEY_BMI).remove(KEY_BMR).remove(KEY_DATE)
+                .remove(KEY_LATEST_TS).remove(KEY_TS_HISTORY).remove(KEY_HISTORY)
+                .remove(KEY_SEG_TS).remove(KEY_SEG_DATA)
+                .remove(KEY_PLAN_W_START).remove(KEY_PLAN_W_TARGET)
+                .remove(KEY_PLAN_F_START).remove(KEY_PLAN_F_TARGET)
+                .remove(KEY_PLAN_START_SEC).remove(KEY_PLAN_END_SEC)
+                .remove(KEY_BODY_SCORE).remove(KEY_BODY_AGE).remove(KEY_CHRONO_AGE)
+                .remove(KEY_META_AGE).remove(KEY_BONE_AGE).remove(KEY_MUSCLE_AGE)
+                .remove(KEY_HYD_AGE).remove(KEY_CARDIO_AGE).remove(KEY_FFM_KG)
+                .remove(KEY_AMR).remove(KEY_WATER_PCT).remove(KEY_PROTEIN_PCT).remove(KEY_BONE_PCT)
+                .remove(KEY_ARM_SYM).remove(KEY_LEG_SYM)
+                .apply();
     }
 
     private static boolean skipDbName(String dbName) {
@@ -402,21 +447,25 @@ public class MovingLifeWidgetBridge {
         }
     }
 
-    private static void loadWeightsFromDb(SQLiteDatabase db, String activeUid) {
+    private static void loadWeightsFromDb(Context ctx, SQLiteDatabase db, String activeUid) {
         Cursor c = null;
         try {
+            boolean allowFallback = cachedProfiles.size() <= 1;
             String cols = "SELECT TIMESTAMP, WEIGHT, BMI, FAT, MOISTURE, MUSCLE, BONE, BMR, AMR, HEART_RATE, EXTEND_DATA, LF_RF_IMPEDANCE FROM SWEIGHT ";
             if (activeUid != null && !activeUid.isEmpty()) {
                 c = db.rawQuery(cols + "WHERE WEIGHT > 5 AND USER_ID = ? ORDER BY TIMESTAMP DESC LIMIT 180", new String[]{activeUid});
-                if (c != null && c.getCount() == 0) {
+                if (c != null && c.getCount() == 0 && allowFallback) {
                     c.close();
                     c = null;
                 }
             }
-            if (c == null) {
+            if (c == null && (allowFallback || activeUid == null || activeUid.isEmpty())) {
                 c = db.rawQuery(cols + "WHERE WEIGHT > 5 ORDER BY TIMESTAMP DESC LIMIT 180", null);
             }
             if (c == null) return;
+
+            float liveFatOffset = MovingLifePrefs.getFatOffsetPct(ctx);
+            String liveBmrFormula = MovingLifePrefs.getBmrFormula(ctx);
 
             List<WeighInEntry> rev = new ArrayList<>();
             boolean firstRow = true;
@@ -426,7 +475,6 @@ public class MovingLifeWidgetBridge {
                 long tsSec = rawTs > 1_000_000_000_000L ? (rawTs / 1000L) : rawTs;
                 float weight = c.getFloat(1);
                 if (weight <= 5f || weight > 400f) continue;
-                float bmiCol = c.getFloat(2);
                 float fat = c.getFloat(3);
                 float moisture = c.getFloat(4);
                 float muscle = c.getFloat(5);
@@ -441,6 +489,11 @@ public class MovingLifeWidgetBridge {
                 int age = prof != null ? prof.age : 28;
                 int sex = prof != null ? prof.sex : 1;
                 int activity = prof != null ? prof.activity : 1;
+                int extVfal = 0;
+                float extBoneKg = 0f;
+                float sLArmM = 0f, sRArmM = 0f, sLLegM = 0f, sRLegM = 0f, sTrunkM = 0f;
+                float sLArmF = 0f, sRArmF = 0f, sLLegF = 0f, sRLegF = 0f, sTrunkF = 0f;
+
                 if (extJson != null && !extJson.isEmpty()) {
                     try {
                         JSONObject j = new JSONObject(extJson);
@@ -450,37 +503,84 @@ public class MovingLifeWidgetBridge {
                         if (a >= 10 && a <= 100) age = a;
                         if (j.has("sex")) sex = j.optInt("sex", sex);
                         if (j.has("activity")) activity = j.optInt("activity", activity);
+                        extVfal = (int) Math.round(j.optDouble("visceralFat", 0.0));
+                        extBoneKg = (float) j.optDouble("boneWeight", 0.0);
+                        if (firstRow) {
+                            sLArmM = (float) j.optDouble("muscleWeightLeftArm", 0.0);
+                            sRArmM = (float) j.optDouble("muscleWeightRightArm", 0.0);
+                            sLLegM = (float) j.optDouble("muscleWeightLeftLeg", 0.0);
+                            sRLegM = (float) j.optDouble("muscleWeightRightLeg", 0.0);
+                            sTrunkM = (float) j.optDouble("muscleWeightTrunk", 0.0);
+                            sLArmF = (float) j.optDouble("fatWeightLeftArm", 0.0);
+                            sRArmF = (float) j.optDouble("fatWeightRightArm", 0.0);
+                            sLLegF = (float) j.optDouble("fatWeightLeftLeg", 0.0);
+                            sRLegF = (float) j.optDouble("fatWeightRightLeg", 0.0);
+                            sTrunkF = (float) j.optDouble("fatWeightTrunk", 0.0);
+                        }
                     } catch (Throwable ignored) {
                     }
                 }
 
                 float heightM = heightCm / 100f;
                 float exactBmi = Math.round((weight / (heightM * heightM)) * 10f) / 10f;
-                float effFat = (fat > 1f && fat < 75f) ? fat
+                float baseFat = (fat > 1f && fat < 75f) ? fat
                         : Math.max(6f, Math.min(55f, (1.20f * exactBmi) + (0.23f * age) - (10.8f * (sex == 1 ? 1f : 0f)) - 5.4f));
+                float effFat = Math.max(3f, Math.min(70f, Math.round((baseFat + liveFatOffset) * 10f) / 10f));
                 float leanKg = Math.max(5f, weight * (1f - effFat / 100f));
-                int effBmr = bmr >= 700f ? Math.round(bmr) : Math.max(700, (int) Math.round(370.0 + 21.6 * leanKg));
-                float effWater = moisture > 15f ? moisture : Math.round((leanKg * 0.732f / weight) * 1000f) / 10f;
-                float effBone = (bone > 0.8f && bone < 8f) ? bone : (leanKg * (sex == 1 ? 0.044f : 0.040f));
+                float origFfm = Math.max(5f, weight * (1f - baseFat / 100f));
+                float ffmScale = leanKg / origFfm;
+                float origFatKg = Math.max(0.5f, weight * (baseFat / 100f));
+                float fatScale = (weight * (effFat / 100f)) / origFatKg;
 
-                rev.add(new WeighInEntry(tsSec, weight, effFat, leanKg, exactBmi, effBmr, effWater, muscle, effBone, hr));
-                if (rev.size() <= 30) {
-                    recordHistorySample(tsSec, weight);
-                }
+                int effBmr = MovingLifeAccuracyBridge.computeClinicalBmr(weight, heightCm, age, sex, leanKg, liveBmrFormula, bmr);
+                float effWater = moisture > 15f
+                        ? Math.round(moisture * ffmScale * 10f) / 10f
+                        : Math.round((leanKg * 0.732f / weight) * 1000f) / 10f;
+                float effMuscle = muscle > 5f ? Math.round(muscle * ffmScale * 10f) / 10f : 0f;
+                float boneSource = extBoneKg > 0.8f ? extBoneKg : bone;
+                float effBone = (boneSource > 0.8f && boneSource < 8f)
+                        ? boneSource
+                        : (leanKg * (sex == 1 ? 0.044f : 0.040f));
+
+                rev.add(new WeighInEntry(tsSec, weight, effFat, leanKg, exactBmi, effBmr, effWater, effMuscle, effBone, hr));
 
                 if (firstRow) {
                     firstRow = false;
                     if (hr >= 35 && hr <= 190) latestHeartRate = hr;
+                    if (extVfal >= 1 && extVfal <= 35) latestVfal = extVfal;
                     latestHeightCm = (float) heightCm;
+
+                    float armSym = -1f;
+                    float legSym = -1f;
+                    if (sLArmM > 0.1f || sTrunkM > 1f) {
+                        float scLArmM = sLArmM * ffmScale;
+                        float scRArmM = sRArmM * ffmScale;
+                        float scLLegM = sLLegM * ffmScale;
+                        float scRLegM = sRLegM * ffmScale;
+                        float scTrunkM = sTrunkM * ffmScale;
+                        recordSegments(
+                                tsSec,
+                                scLArmM, scRArmM, scLLegM, scRLegM, scTrunkM,
+                                sLArmF * fatScale, sRArmF * fatScale, sLLegF * fatScale, sRLegF * fatScale, sTrunkF * fatScale
+                        );
+                        if (scLArmM > 0.2f && scRArmM > 0.2f) {
+                            armSym = Math.round((Math.min(scLArmM, scRArmM) / Math.max(scLArmM, scRArmM)) * 1000f) / 10f;
+                        }
+                        if (scLLegM > 0.5f && scRLegM > 0.5f) {
+                            legSym = Math.round((Math.min(scLLegM, scRLegM) / Math.max(scLLegM, scRLegM)) * 1000f) / 10f;
+                        }
+                    }
+
                     MovingLifeAccuracyBridge.publishFromDbRow(
-                            tsSec, weight, fat, moisture, muscle, bone, bmr, amr,
-                            heightCm, age, sex, activity, imp
+                            tsSec, weight, fat, moisture, muscle, boneSource, bmr, amr,
+                            heightCm, age, sex, activity, imp, extVfal, armSym, legSym
                     );
                 }
             }
             if (!rev.isEmpty()) {
                 java.util.Collections.reverse(rev);
                 cachedHistory = rev;
+                saveHistoryBatch(rev);
             }
         } catch (Throwable ignored) {
         } finally {
@@ -488,18 +588,48 @@ public class MovingLifeWidgetBridge {
         }
     }
 
+    private static void saveHistoryBatch(List<WeighInEntry> chronological) {
+        Context ctx = appContext;
+        if (ctx == null || chronological == null || chronological.isEmpty()) return;
+        try {
+            int start = Math.max(0, chronological.size() - 30);
+            StringBuilder tsSb = new StringBuilder();
+            StringBuilder wSb = new StringBuilder();
+            for (int i = start; i < chronological.size(); i++) {
+                WeighInEntry e = chronological.get(i);
+                if (i > start) {
+                    tsSb.append(',');
+                    wSb.append(',');
+                }
+                tsSb.append(e.tsSec).append(':').append(String.format(Locale.US, "%.2f", e.weightKg));
+                wSb.append(String.format(Locale.US, "%.2f", e.weightKg));
+            }
+            SharedPreferences.Editor ed = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                    .putString(KEY_TS_HISTORY, tsSb.toString())
+                    .putString(KEY_HISTORY, wSb.toString());
+            WeighInEntry latest = chronological.get(chronological.size() - 1);
+            ed.putFloat(KEY_WEIGHT, latest.weightKg);
+            if (chronological.size() >= 2) {
+                ed.putFloat(KEY_PREV_WEIGHT, chronological.get(chronological.size() - 2).weightKg);
+            }
+            ed.apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static void loadActivePlanFromDb(SQLiteDatabase db, String activeUid) {
         Cursor c = null;
         try {
+            boolean allowFallback = cachedProfiles.size() <= 1;
             String cols = "SELECT WEIGHT_START, WEIGHT_TARGET, FAT_START, FAT_TARGET, START_TIME, END_TIME FROM SUSER_PLAN WHERE COMPLETED = 0 ";
             if (activeUid != null && !activeUid.isEmpty()) {
                 c = db.rawQuery(cols + "AND USER_ID = ? ORDER BY UPDATE_TIME DESC LIMIT 1", new String[]{activeUid});
-                if (c != null && c.getCount() == 0) {
+                if (c != null && c.getCount() == 0 && allowFallback) {
                     c.close();
                     c = null;
                 }
             }
-            if (c == null) {
+            if (c == null && (allowFallback || activeUid == null || activeUid.isEmpty())) {
                 c = db.rawQuery(cols + "ORDER BY UPDATE_TIME DESC LIMIT 1", null);
             }
             if (c != null && c.moveToFirst()) {
@@ -524,15 +654,16 @@ public class MovingLifeWidgetBridge {
     private static void loadCircumferenceFromDb(SQLiteDatabase db, String activeUid) {
         Cursor c = null;
         try {
+            boolean allowFallback = cachedProfiles.size() <= 1;
             String cols = "SELECT NECK, SHOULDER, CHEST, WAIST, HIP, LEFT_ARM, RIGHT_ARM, LEFT_THIGH, RIGHT_THIGH, LEFT_CALF, RIGHT_CALF FROM SCIRCUMFERENCE ";
             if (activeUid != null && !activeUid.isEmpty()) {
                 c = db.rawQuery(cols + "WHERE USER_ID = ? ORDER BY TIMESTAMP DESC LIMIT 1", new String[]{activeUid});
-                if (c != null && c.getCount() == 0) {
+                if (c != null && c.getCount() == 0 && allowFallback) {
                     c.close();
                     c = null;
                 }
             }
-            if (c == null) {
+            if (c == null && (allowFallback || activeUid == null || activeUid.isEmpty())) {
                 c = db.rawQuery(cols + "ORDER BY TIMESTAMP DESC LIMIT 1", null);
             }
             if (c != null && c.moveToFirst()) {
@@ -568,6 +699,34 @@ public class MovingLifeWidgetBridge {
 
     public static long getFirstPatchTimestampSec() {
         return firstPatchTsSec;
+    }
+
+    public static void writeLatestMeasurement(long tsSec, float weightKg, float fatPct, float musclePct, float bmi, int bmr) {
+        Context ctx = appContext;
+        if (ctx == null || weightKg <= 5f || weightKg > 400f) return;
+        try {
+            SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            long prevTs = prefs.getLong(KEY_LATEST_TS, 0L);
+            if (tsSec > 0L && prevTs > 0L && tsSec < prevTs) return;
+            SharedPreferences.Editor ed = prefs.edit();
+            ed.putFloat(KEY_WEIGHT, weightKg);
+            if (fatPct > 0f) ed.putFloat(KEY_FAT, fatPct);
+            if (musclePct > 0f) ed.putFloat(KEY_MUSCLE, musclePct);
+            if (bmi > 0f) ed.putFloat(KEY_BMI, bmi);
+            if (bmr > 0) ed.putInt(KEY_BMR, bmr);
+            if (tsSec > 0L) {
+                try {
+                    String ds = java.time.Instant.ofEpochSecond(tsSec)
+                            .atZone(java.time.ZoneId.systemDefault()).toLocalDate().format(SHORT_DATE);
+                    ed.putString(KEY_DATE, ds);
+                } catch (Throwable ignored) {
+                }
+            } else if (prefs.getString(KEY_DATE, null) == null) {
+                ed.putString(KEY_DATE, "Latest");
+            }
+            ed.apply();
+        } catch (Throwable ignored) {
+        }
     }
 
     public static void seedIfEmpty(float weightKg, float fatPct, float musclePct, float bmi, int bmr) {
@@ -1072,19 +1231,24 @@ public class MovingLifeWidgetBridge {
     }
 
     public static Bitmap renderSparkline(List<Float> values, boolean dark, int widthPx, int heightPx) {
+        int defAccent = dark ? 0xFF4FD8D5 : 0xFF006A6A;
+        return renderSparkline(values, dark, defAccent, widthPx, heightPx);
+    }
+
+    public static Bitmap renderSparkline(List<Float> values, boolean dark, int accentColor, int widthPx, int heightPx) {
         int safeW = Math.max(widthPx, 200);
         int safeH = Math.max(heightPx, 44);
         Bitmap bmp = Bitmap.createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bmp);
 
-        int rawColor = dark ? 0x55FFFFFF : 0x452B2B28;
-        int trendColor = dark ? 0xFF5CC8E8 : 0xFF1C7898;
-        int dotColor = dark ? 0xFFFCFCF8 : 0xFF2B2B28;
+        int rawColor = dark ? 0x48FFFFFF : 0x38161D1D;
+        int trendColor = accentColor;
+        int dotColor = dark ? 0xFFF3F6FC : 0xFF161D1D;
 
         if (values == null || values.size() < 2) {
             Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             linePaint.setColor(rawColor);
-            linePaint.setStrokeWidth(Math.max(safeH * 0.08f, 3f));
+            linePaint.setStrokeWidth(Math.max(safeH * 0.07f, 3f));
             linePaint.setStrokeCap(Paint.Cap.ROUND);
             float y = safeH / 2f;
             canvas.drawLine(safeH * 0.25f, y, safeW - safeH * 0.25f, y, linePaint);
@@ -1099,16 +1263,17 @@ public class MovingLifeWidgetBridge {
         }
         float span = Math.max(max - min, 0.8f);
         float padX = safeH * 0.22f;
-        float padY = safeH * 0.22f;
+        float padY = safeH * 0.18f;
         float usableW = safeW - 2f * padX;
         float usableH = safeH - 2f * padY;
 
         Path rawPath = new Path();
         Path emaPath = new Path();
-        double alpha = 2.0 / (7.0 + 1.0);
+        Path fillPath = new Path();
+        double alpha = 2.0 / 8.0;
         double ema = values.get(0);
-        float lastX = 0f;
-        float lastY = 0f;
+        float prevX = 0f, prevY = 0f;
+        float lastX = 0f, lastY = 0f;
 
         for (int i = 0; i < values.size(); i++) {
             float v = values.get(i);
@@ -1119,18 +1284,34 @@ public class MovingLifeWidgetBridge {
             if (i == 0) {
                 rawPath.moveTo(x, yRaw);
                 emaPath.moveTo(x, yEma);
+                fillPath.moveTo(x, safeH - padY * 0.4f);
+                fillPath.lineTo(x, yEma);
             } else {
+                float midX = (prevX + x) / 2f;
                 rawPath.lineTo(x, yRaw);
-                emaPath.lineTo(x, yEma);
+                emaPath.cubicTo(midX, prevY, midX, yEma, x, yEma);
+                fillPath.cubicTo(midX, prevY, midX, yEma, x, yEma);
             }
+            prevX = x;
+            prevY = yEma;
             lastX = x;
             lastY = yEma;
         }
+        fillPath.lineTo(lastX, safeH - padY * 0.4f);
+        fillPath.close();
+
+        Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fillPaint.setStyle(Paint.Style.FILL);
+        int topFill = (trendColor & 0x00FFFFFF) | (dark ? 0x44000000 : 0x33000000);
+        int botFill = (trendColor & 0x00FFFFFF);
+        fillPaint.setShader(new android.graphics.LinearGradient(
+                0f, padY, 0f, safeH, topFill, botFill, android.graphics.Shader.TileMode.CLAMP));
+        canvas.drawPath(fillPath, fillPaint);
 
         Paint rawPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         rawPaint.setStyle(Paint.Style.STROKE);
         rawPaint.setColor(rawColor);
-        rawPaint.setStrokeWidth(Math.max(safeH * 0.06f, 2.5f));
+        rawPaint.setStrokeWidth(Math.max(safeH * 0.05f, 2f));
         rawPaint.setStrokeCap(Paint.Cap.ROUND);
         rawPaint.setStrokeJoin(Paint.Join.ROUND);
         canvas.drawPath(rawPath, rawPaint);
@@ -1138,7 +1319,7 @@ public class MovingLifeWidgetBridge {
         Paint trendPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         trendPaint.setStyle(Paint.Style.STROKE);
         trendPaint.setColor(trendColor);
-        trendPaint.setStrokeWidth(Math.max(safeH * 0.095f, 4f));
+        trendPaint.setStrokeWidth(Math.max(safeH * 0.085f, 3.6f));
         trendPaint.setStrokeCap(Paint.Cap.ROUND);
         trendPaint.setStrokeJoin(Paint.Join.ROUND);
         canvas.drawPath(emaPath, trendPaint);
@@ -1146,9 +1327,18 @@ public class MovingLifeWidgetBridge {
         Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         dotPaint.setStyle(Paint.Style.FILL);
         dotPaint.setColor(dotColor);
-        canvas.drawCircle(lastX, lastY, Math.max(safeH * 0.11f, 5f), dotPaint);
+        canvas.drawCircle(lastX, lastY, Math.max(safeH * 0.10f, 4.5f), dotPaint);
 
         return bmp;
+    }
+
+    public static PendingIntent createWeighInIntent(Context context) {
+        Intent i = new Intent();
+        i.setClassName(context.getPackageName(), "com.moving.movinglife.ui.weight.WeightMeasureActivity");
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getActivity(context, 1, i, flags);
     }
 
     public static PendingIntent createLaunchIntent(Context context) {

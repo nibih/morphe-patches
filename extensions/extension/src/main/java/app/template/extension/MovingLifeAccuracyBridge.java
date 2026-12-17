@@ -101,6 +101,108 @@ public class MovingLifeAccuracyBridge {
         return new int[]{proteinG, carbsG, fatG};
     }
 
+    /**
+     * Unified clinical BMR calculation shared across live scans, historical DAO loads,
+     * and cold-start SQLite bootstrap.
+     */
+    public static int computeClinicalBmr(
+            float weightKg,
+            float heightCm,
+            int age,
+            int sex,
+            float ffmKg,
+            String formula,
+            float fallbackVendorBmr
+    ) {
+        if ("vendor".equals(formula) && fallbackVendorBmr >= 700f) {
+            return Math.max(700, Math.min(4500, Math.round(fallbackVendorBmr)));
+        }
+        double bmr;
+        if ("mifflin".equals(formula)) {
+            bmr = (10.0 * weightKg) + (6.25 * heightCm) - (5.0 * age) + (sex == 1 ? 5.0 : -161.0);
+        } else if ("cunningham".equals(formula)) {
+            bmr = 500.0 + (22.0 * ffmKg);
+        } else {
+            bmr = 370.0 + (21.6 * ffmKg);
+        }
+        return Math.max(700, Math.min(4500, (int) Math.round(bmr)));
+    }
+
+    /**
+     * Calendar-day 7-day EMA goal ETA projection (in days from today).
+     * Returns 0 if already at target, -1 if trend is flat/opposite or span < 2 days,
+     * or positive estimated days to reach targetKg based on real elapsed calendar days.
+     */
+    public static long computeEmaEtaDays(long[] tsSec, float[] weightsKg, float targetKg) {
+        if (tsSec == null || weightsKg == null || tsSec.length < 3 || tsSec.length != weightsKg.length) {
+            return -1L;
+        }
+        int n = tsSec.length;
+        float currentW = weightsKg[n - 1];
+        double rem = targetKg - currentW;
+        if (Math.abs(rem) < 0.2) return 0L;
+
+        double spanDays = (tsSec[n - 1] - tsSec[0]) / 86400.0;
+        if (spanDays < 2.0) return -1L;
+
+        // Unbiased OLS linear regression over real elapsed calendar days (handles daily, 2x/day, or weekly cadence).
+        double sumX = 0.0, sumY = 0.0;
+        long t0 = tsSec[0];
+        for (int i = 0; i < n; i++) {
+            sumX += (tsSec[i] - t0) / 86400.0;
+            sumY += weightsKg[i];
+        }
+        double meanX = sumX / n;
+        double meanY = sumY / n;
+        double num = 0.0, den = 0.0;
+        for (int i = 0; i < n; i++) {
+            double dx = ((tsSec[i] - t0) / 86400.0) - meanX;
+            num += dx * (weightsKg[i] - meanY);
+            den += dx * dx;
+        }
+        if (den < 1e-6) return -1L;
+        double slopePerDay = num / den;
+        if ((rem < 0.0 && slopePerDay < -0.015) || (rem > 0.0 && slopePerDay > 0.015)) {
+            return Math.min(3650L, Math.max(1L, Math.round(rem / slopePerDay)));
+        }
+        return -1L;
+    }
+
+    public static String formatEmaEtaLine(
+            java.util.List<MovingLifeWidgetBridge.WeighInEntry> history,
+            float currentKg,
+            float targetKg,
+            long endSec
+    ) {
+        java.time.format.DateTimeFormatter fmt =
+                java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
+        java.time.LocalDate deadline = java.time.Instant.ofEpochSecond(endSec)
+                .atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+        if (Math.abs(targetKg - currentKg) < 0.2f) {
+            return "You've reached your target weight!";
+        }
+        if (history != null && history.size() >= 3) {
+            int start = Math.max(0, history.size() - 30);
+            int len = history.size() - start;
+            long[] ts = new long[len];
+            float[] ws = new float[len];
+            for (int i = 0; i < len; i++) {
+                MovingLifeWidgetBridge.WeighInEntry e = history.get(start + i);
+                ts[i] = e.tsSec;
+                ws[i] = e.weightKg;
+            }
+            long days = computeEmaEtaDays(ts, ws, targetKg);
+            if (days == 0L) return "You've reached your target weight!";
+            if (days > 0L) {
+                java.time.LocalDate eta = java.time.LocalDate.now().plusDays(days);
+                long diff = deadline.toEpochDay() - eta.toEpochDay();
+                String vs = diff >= 0 ? (diff + "d ahead of schedule") : ((-diff) + "d behind schedule");
+                return "Est. " + eta.format(fmt) + " (" + vs + ")";
+            }
+        }
+        return "Target date: " + deadline.format(fmt) + " · Follow daily calorie target";
+    }
+
     public static void prepareInfo(Object infoObj) {
         if (infoObj == null) return;
         try {
@@ -373,6 +475,11 @@ public class MovingLifeAccuracyBridge {
             int hrLow = (int) Math.round(hrMax * 0.60);
             int hrHigh = (int) Math.round(hrMax * 0.70);
 
+            String rowUid = invokeStringGetter(sWeightObj, "getUserId");
+            if (!MovingLifeWidgetBridge.isActiveUser(rowUid)) {
+                return;
+            }
+
             MovingLifeWidgetBridge.recordInsights(
                     tsSec, age, metaAge, boneAge, muscleAge, bodyScore,
                     normFfmi, smi, ci, bsa, hrLow, hrHigh,
@@ -429,6 +536,28 @@ public class MovingLifeAccuracyBridge {
             int actLevel,
             double res50
     ) {
+        publishFromDbRow(tsSec, weightKg, rawFatRate, rawWaterPct, rawMusclePct, rawBone,
+                rawBmr, rawAmr, heightCmInt, age, sex, actLevel, res50, 0, -1f, -1f);
+    }
+
+    public static void publishFromDbRow(
+            long tsSec,
+            float weightKg,
+            float rawFatRate,
+            float rawWaterPct,
+            float rawMusclePct,
+            float rawBone,
+            float rawBmr,
+            float rawAmr,
+            int heightCmInt,
+            int age,
+            int sex,
+            int actLevel,
+            double res50,
+            int rawVfal,
+            float armSymPct,
+            float legSymPct
+    ) {
         if (weightKg <= 5f || weightKg > 400f || heightCmInt <= 50 || heightCmInt > 260) return;
         try {
             int overrideAct = parseActivityLevelOverride(effectiveActivityLevel());
@@ -443,18 +572,7 @@ public class MovingLifeAccuracyBridge {
             float fatRate = clamp(baseFatRate + effectiveFatOffsetPct(), 3f, 70f);
             float ffmKg = Math.max(weightKg * (1f - fatRate / 100f), 5f);
 
-            int bmrInt;
-            String formula = effectiveBmrFormula();
-            if ("vendor".equals(formula) && rawBmr >= 700f) {
-                bmrInt = Math.round(rawBmr);
-            } else if ("mifflin".equals(formula)) {
-                double b = (10.0 * weightKg) + (6.25 * heightCm) - (5.0 * age) + (sex == 1 ? 5.0 : -161.0);
-                bmrInt = Math.max(700, Math.min(4500, (int) Math.round(b)));
-            } else if ("cunningham".equals(formula)) {
-                bmrInt = Math.max(700, Math.min(4500, (int) Math.round(500.0 + 22.0 * ffmKg)));
-            } else {
-                bmrInt = Math.max(700, Math.min(4500, (int) Math.round(370.0 + 21.6 * ffmKg)));
-            }
+            int bmrInt = computeClinicalBmr(weightKg, heightCm, age, sex, ffmKg, effectiveBmrFormula(), rawBmr);
             int amrInt = Math.max(bmrInt, Math.min(7000, (int) Math.round(bmrInt * activityMultiplier(actLevel))));
 
             float boneKg = (rawBone > 0.8f && rawBone < 8f) ? rawBone
@@ -469,7 +587,9 @@ public class MovingLifeAccuracyBridge {
             float smi = round2((ffmKg * 0.45f) / (heightM * heightM));
             float bsa = computeMostellerBsa(heightCm, weightKg);
             float ci = computeSolidCardiacIndex(0f, bsa, age, sex);
-            int vfal = Math.max(1, Math.min(25, Math.round(Math.max(1f, (exactBmi - 16f) * 0.9f))));
+            int vfal = (rawVfal >= 1 && rawVfal <= 35)
+                    ? rawVfal
+                    : Math.max(1, Math.min(25, Math.round(Math.max(1f, (exactBmi - 16f) * 0.9f))));
 
             int metaAge = computeMetabolicAge(age, bmrInt, ffmKg, sex);
             int boneAge = computeBoneAge(age, comp[1], ffmKg, sex);
@@ -490,10 +610,11 @@ public class MovingLifeAccuracyBridge {
             float muscleKgEst = rawMusclePct > 5f ? (weightKg * rawMusclePct / 100f) : (ffmKg * 0.78f);
             publishExtendedComparisons(
                     tsSec, null, false, weightKg, fatRate, muscleKgEst,
-                    ffmKg, comp[0], 0f, age, sex, actLevel, normFfmi, ci, vfal, exactBmi, bodyAge
+                    ffmKg, comp[0], 0f, age, sex, actLevel, normFfmi, ci, vfal, exactBmi, bodyAge,
+                    armSymPct, legSymPct
             );
-            MovingLifeWidgetBridge.seedIfEmpty(weightKg, round1(fatRate),
-                    rawMusclePct > 5f ? rawMusclePct : round1((muscleKgEst / weightKg) * 100f), exactBmi, bmrInt);
+            float effMusclePct = rawMusclePct > 5f ? rawMusclePct : round1((muscleKgEst / weightKg) * 100f);
+            MovingLifeWidgetBridge.writeLatestMeasurement(tsSec, weightKg, round1(fatRate), effMusclePct, exactBmi, bmrInt);
         } catch (Throwable ignored) {
         }
     }
@@ -643,12 +764,37 @@ public class MovingLifeAccuracyBridge {
             float bmi,
             int bodyAge
     ) {
+        publishExtendedComparisons(tsSec, resObj, isEight, weightKg, fatRate, muscleKg, ffmKg, waterKg,
+                ecwKg, age, sex, actLevel, normFfmi, ci, vfal, bmi, bodyAge, -1f, -1f);
+    }
+
+    private static void publishExtendedComparisons(
+            long tsSec,
+            Object resObj,
+            boolean isEight,
+            float weightKg,
+            float fatRate,
+            float muscleKg,
+            float ffmKg,
+            float waterKg,
+            float ecwKg,
+            int age,
+            int sex,
+            int actLevel,
+            float normFfmi,
+            float ci,
+            int vfal,
+            float bmi,
+            int bodyAge,
+            float presetArmSym,
+            float presetLegSym
+    ) {
         float ecwTbw = (ecwKg > 0.5f && waterKg > 1f) ? clamp(ecwKg / waterKg, 0.30f, 0.48f) : 0.382f;
         int hydrationAge = computeHydrationAge(age, waterKg / Math.max(ffmKg, 5f), ecwTbw);
         int cardioAge = computeCardioAge(age, ci, vfal, bmi, sex);
 
-        float armSym = -1f;
-        float legSym = -1f;
+        float armSym = presetArmSym;
+        float legSym = presetLegSym;
         if (isEight && resObj != null) {
             float lArm = getFloatField(resObj, "bhMuscleKgLeftArm", 0f);
             float rArm = getFloatField(resObj, "bhMuscleKgRightArm", 0f);
@@ -961,6 +1107,11 @@ public class MovingLifeAccuracyBridge {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    private static String invokeStringGetter(Object obj, String method) {
+        Object v = invokeObjGetter(obj, method);
+        return v instanceof String ? (String) v : null;
     }
 
     private static int getDeclaredIntField(Object obj, String name, int fallback) {

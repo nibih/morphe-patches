@@ -69,9 +69,10 @@ public class MovingLifeCompactWidgetProvider extends AppWidgetProvider {
             String bgName = MovingLifeWeightWidgetProvider.resolveBgDrawableName(theme, dark);
             int bgRes = context.getResources().getIdentifier(bgName, "drawable", pkg);
 
-            int titleColor = dark ? 0xFFF3F6FC : 0xFF2B2B28;
-            int subColor = dark ? 0xB8F3F6FC : 0xFF6E6A65;
-            int accentColor = dark ? labPal.accent : 0xFF1C7898;
+            int titleColor = dark ? 0xFFE8F0EF : 0xFF161D1D;
+            int subColor = dark ? 0xB8E8F0EF : 0xFF5A6867;
+            int accentColor = MovingLifeWeightWidgetProvider.resolveWidgetAccent(context, dark);
+            int deltaColor = MovingLifeWeightWidgetProvider.resolveDeltaColor(snap.deltaText, dark, accentColor);
             int alpha255 = Math.round(opacity * 2.55f);
 
             Bundle opts = mgr.getAppWidgetOptions(id);
@@ -91,7 +92,7 @@ public class MovingLifeCompactWidgetProvider extends AppWidgetProvider {
                 if (snap.deltaText != null && !snap.deltaText.isEmpty()) {
                     views.setViewVisibility(deltaId, View.VISIBLE);
                     views.setTextViewText(deltaId, snap.deltaText);
-                    views.setTextColor(deltaId, accentColor);
+                    views.setTextColor(deltaId, deltaColor);
                 } else {
                     views.setViewVisibility(deltaId, View.GONE);
                 }

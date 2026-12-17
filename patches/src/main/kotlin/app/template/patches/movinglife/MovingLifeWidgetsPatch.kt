@@ -123,6 +123,18 @@ private fun buildWeightWidgetLayoutXml(preview: Boolean): String {
                 android:text="$dateText"
                 android:textColor="#B8F3F6FC"
                 android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/ml_widget_weigh_btn"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginLeft="8dp"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:text="+"
+                android:textColor="#FF4FD8D5"
+                android:textSize="18sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <TextView
