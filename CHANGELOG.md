@@ -1,3 +1,9 @@
+## [1.13.0](https://github.com/nibih/morphe-patches/compare/v1.12.0...v1.13.0) (2026-12-17)
+
+### ✨ New Features
+
+* redesign MovingLife into Material 3 Body Composition Companion with multi-user isolation, cold-boot 8-electrode segments, tappable Healthy Range explainers, Health Connect batch sync, and Android 16 ergonomics ([457a8c0](https://github.com/nibih/morphe-patches/commit/457a8c0b472b3f995ec05a8c77229aa7140768ac))
+
 ## [1.12.0](https://github.com/nibih/morphe-patches/compare/v1.11.0...v1.12.0) (2026-12-16)
 
 ### ✨ New Features

@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.12.0** (`main`) · **14 patches** across **2 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.13.0** (`main`) · **14 patches** across **2 apps** · back to [README](README.md)
 
 ---
 
@@ -28,9 +28,9 @@
 | **Accurate body composition** | Upgrades MovingLife 8-electrode &amp; 4-electrode calculations with clinical BMR/TDEE (Katch-McArdle / Mifflin-St Jeor / Cunningham), locale &amp; activity fixes, exact BMI, and optional calibration offset.<br><sub>Options: BMR &amp; TDEE formula, Activity level override, BIA population profile, +2 more</sub> |
 | **Better charts** | Adds a 7-day EMA trend line overlay, smooth bezier curves, smart Y-axis auto-scaling, and pinch-to-zoom/drag on MovingLife charts.<br><sub>Options: 7-day EMA trend overlay, Smooth bezier curves, Pinch-to-zoom &amp; smart Y-axis</sub> |
 | **Better plans &amp; body insights** | Adds Smart Plan Coach (dynamic calories, protein, EMA ETA), Metabolic/Bone/Muscle Ages, and Cardiac Index/BSA/FFMI insights to MovingLife Plans &amp; Reports. |
+| **Body Composition Companion UI** | Adds a first-party Material 3 Body Composition Companion (Today, Trends, Body, Goals) with Auto Light/Dark/AMOLED theming, tappable Healthy Range metric explainers, US Navy tape fusion, live settings, and native scale companion bridge.<br><sub>Options: Surface theme, Accent color, Open into Body Composition Companion</sub> |
 | **Disable telemetry &amp; trackers** | Disables Umeng analytics, Tencent Bugly crash reporting, and Facebook auto-initialization in MovingLife. |
 | **Full Health Connect body-comp sync** | Declares and actively syncs Lean Body Mass, Bone Mass, Body Water, and BMR to Android Health Connect whenever MovingLife uploads a weigh-in. |
-| **MovingLife 2.0 Fitness Lab UI** | Revamps MovingLife with a global Dark/AMOLED theme and a 4-tab MovingLife 2.0 Fitness Lab (Overview, Interactive Trends &amp; Export, Body Lab with US Navy Tape Fusion &amp; 8-electrode heatmap, Macro Coach, and Live Settings).<br><sub>Options: Dark surface style, Accent color, Launch directly into MovingLife 2.0</sub> |
 | **Skip onboarding &amp; nags** | Skips MovingLife's repetitive guide/onboarding screen when local weigh-in history already exists on the device. |
 | **Weight &amp; trend widgets** | Adds two configurable MovingLife 2.0 home-screen widgets (Full Weight &amp; EMA Trend + Compact 4x1 Bar) with AMOLED/Midnight/Light/Transparent theming, opacity slider, and kg/lb support. |
 

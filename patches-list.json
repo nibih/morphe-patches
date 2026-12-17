@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "patches": [
     {
       "name": "Accurate body composition",
@@ -273,6 +273,79 @@
             "Transparent": "transparent",
             "Material You (Android 12+)": "material_you"
           }
+        }
+      ]
+    },
+    {
+      "name": "Body Composition Companion UI",
+      "description": "Adds a first-party Material 3 Body Composition Companion (Today, Trends, Body, Goals) with Auto Light/Dark/AMOLED theming, tappable Healthy Range metric explainers, US Navy tape fusion, live settings, and native scale companion bridge.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.moving.movinglife",
+          "name": "MovingLife",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": "#1C7898",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": null,
+              "versionCodes": null,
+              "isExperimental": true,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.13.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "key": "themeStyle",
+          "title": "Surface theme",
+          "description": "Default surface theme (can also be switched live anytime from your Profile Avatar menu).",
+          "required": true,
+          "type": "java.lang.String (Kotlin reflection is not available)",
+          "default": "auto",
+          "values": {
+            "Auto (Follow System Light/Dark)": "auto",
+            "Light (Daylight)": "light",
+            "Material Dark": "dark",
+            "AMOLED Black": "amoled"
+          }
+        },
+        {
+          "key": "accentColor",
+          "title": "Accent color",
+          "description": "Default brand accent color (can also be switched live anytime from your Profile Avatar menu).",
+          "required": true,
+          "type": "java.lang.String (Kotlin reflection is not available)",
+          "default": "teal",
+          "values": {
+            "Health Teal (default)": "teal",
+            "Sage Emerald": "emerald",
+            "Ocean Blue": "blue",
+            "Warm Coral": "coral",
+            "Soft Violet": "violet"
+          }
+        },
+        {
+          "key": "startInLab",
+          "title": "Open into Body Composition Companion",
+          "description": "Launch directly into the Body Composition Companion (you can open MovingLife's native view anytime from the Profile Avatar menu).",
+          "required": true,
+          "type": "boolean (Kotlin reflection is not available)",
+          "default": true,
+          "values": null
         }
       ]
     },
@@ -628,78 +701,6 @@
         }
       ],
       "options": []
-    },
-    {
-      "name": "MovingLife 2.0 Fitness Lab UI",
-      "description": "Revamps MovingLife with a global Dark/AMOLED theme and a 4-tab MovingLife 2.0 Fitness Lab (Overview, Interactive Trends & Export, Body Lab with US Navy Tape Fusion & 8-electrode heatmap, Macro Coach, and Live Settings).",
-      "default": true,
-      "category": null,
-      "compatiblePackages": [
-        {
-          "packageName": "com.moving.movinglife",
-          "name": "MovingLife",
-          "description": null,
-          "apkFileType": "APK",
-          "appIconColor": "#1C7898",
-          "signatures": null,
-          "formFactor": "MOBILE",
-          "targets": [
-            {
-              "version": null,
-              "versionCodes": null,
-              "isExperimental": true,
-              "minSdk": null,
-              "description": null
-            },
-            {
-              "version": "5.13.1",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": null,
-              "description": null
-            }
-          ]
-        }
-      ],
-      "options": [
-        {
-          "key": "themeStyle",
-          "title": "Dark surface style",
-          "description": "Default dark surface style (can also be switched live inside MovingLife 2.0 Settings).",
-          "required": true,
-          "type": "java.lang.String (Kotlin reflection is not available)",
-          "default": "amoled",
-          "values": {
-            "AMOLED Black (recommended)": "amoled",
-            "Midnight Charcoal": "midnight",
-            "Slate Dark": "slate"
-          }
-        },
-        {
-          "key": "accentColor",
-          "title": "Accent color",
-          "description": "Default glow and chart accent color (can also be switched live inside MovingLife 2.0 Settings).",
-          "required": true,
-          "type": "java.lang.String (Kotlin reflection is not available)",
-          "default": "cyan",
-          "values": {
-            "Electric Cyan (default)": "cyan",
-            "Emerald Green": "emerald",
-            "Pulse Coral": "coral",
-            "Hyper Violet": "violet",
-            "Solar Gold": "gold"
-          }
-        },
-        {
-          "key": "startInLab",
-          "title": "Launch directly into MovingLife 2.0",
-          "description": "Open directly into the 4-tab MovingLife 2.0 Fitness Lab (you can switch to Classic view anytime with 1 tap).",
-          "required": true,
-          "type": "boolean (Kotlin reflection is not available)",
-          "default": true,
-          "values": null
-        }
-      ]
     },
     {
       "name": "Skip onboarding & nags",
