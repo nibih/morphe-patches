@@ -1,3 +1,9 @@
+## [1.14.0](https://github.com/nibih/morphe-patches/compare/v1.13.0...v1.14.0) (2026-12-21)
+
+### ✨ New Features
+
+* add ReadEra patches and upgrade MovingLife companion ([c73eb3b](https://github.com/nibih/morphe-patches/commit/c73eb3be4d4ac1dc21c90fef56052034fe02b33b))
+
 ## [Unreleased]
 
 ### Clue
