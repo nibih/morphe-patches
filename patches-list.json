@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.14.0",
+  "version": "1.14.1",
   "patches": [
     {
       "name": "Accurate body composition",
@@ -592,7 +592,7 @@
     {
       "name": "Full book descriptions",
       "description": "Shows the whole book description in About document, including very short and very long ones.",
-      "default": true,
+      "default": false,
       "category": null,
       "compatiblePackages": [
         {
@@ -918,7 +918,7 @@
     {
       "name": "Page counter in long chapters",
       "description": "Keeps the page counter next to the chapter title in chapters of 1,000 pages or more.",
-      "default": true,
+      "default": false,
       "category": null,
       "compatiblePackages": [
         {

@@ -1,3 +1,9 @@
+## [1.14.1](https://github.com/nibih/morphe-patches/compare/v1.14.0...v1.14.1) (2026-12-23)
+
+### 🐛 Bug Fixes
+
+* group ReadEra library by stored series metadata and coexist with other patch bundles ([64a289f](https://github.com/nibih/morphe-patches/commit/64a289f5cff00990a8354ca3bb293647b88e633d))
+
 ## [1.14.0](https://github.com/nibih/morphe-patches/compare/v1.13.0...v1.14.0) (2026-12-21)
 
 ### ✨ New Features
