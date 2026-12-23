@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-23T02:12:34",
-  "description": "## [1.14.2](https://github.com/nibih/morphe-patches/compare/v1.14.1...v1.14.2) (2026-12-23)\n\n### 🐛 Bug Fixes\n\n* redraw ReadEra library after series grouping and log resolution ([38dacce](https://github.com/nibih/morphe-patches/commit/38daccece4e4a6c8e40e291bf55df7f94f9bed2b))",
-  "download_url": "https://github.com/nibih/morphe-patches/releases/download/v1.14.2/patches-1.14.2.mpp",
+  "created_at": "2026-12-23T02:45:16",
+  "description": "## [1.14.3](https://github.com/nibih/morphe-patches/compare/v1.14.2...v1.14.3) (2026-12-23)\n\n### 🐛 Bug Fixes\n\n* inject ReadEra library hooks directly instead of silently missing fingerprints ([a4473db](https://github.com/nibih/morphe-patches/commit/a4473db9a4f373c69d38ccdbc702beabf3cbee17))",
+  "download_url": "https://github.com/nibih/morphe-patches/releases/download/v1.14.3/patches-1.14.3.mpp",
   "signature_download_url": "",
-  "version": "1.14.2"
+  "version": "1.14.3"
 }
