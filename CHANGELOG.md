@@ -1,3 +1,9 @@
+## [1.14.3](https://github.com/nibih/morphe-patches/compare/v1.14.2...v1.14.3) (2026-12-23)
+
+### 🐛 Bug Fixes
+
+* inject ReadEra library hooks directly instead of silently missing fingerprints ([a4473db](https://github.com/nibih/morphe-patches/commit/a4473db9a4f373c69d38ccdbc702beabf3cbee17))
+
 ## [1.14.2](https://github.com/nibih/morphe-patches/compare/v1.14.1...v1.14.2) (2026-12-23)
 
 ### 🐛 Bug Fixes
