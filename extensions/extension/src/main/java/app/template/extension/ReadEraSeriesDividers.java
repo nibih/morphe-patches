@@ -43,6 +43,7 @@ public final class ReadEraSeriesDividers {
             Pattern.CASE_INSENSITIVE);
     private static final Map<String, String> SERIES_CACHE = new HashMap<>();
     private static volatile Context appContext;
+    private static volatile Object capturedAdapter;
 
     private ReadEraSeriesDividers() {}
 
@@ -50,15 +51,15 @@ public final class ReadEraSeriesDividers {
     // Patched entry points
     // ------------------------------------------------------------------
 
-    /** Called at the end of RuriRecycler.setAdapter to remember the app context. */
-    public static void attach(RecyclerView recycler) {
-        if (recycler == null) return;
-        Context context = recycler.getContext();
-        if (context != null) appContext = context.getApplicationContext();
+    /** Called at the start of the library adapter's list assignment. */
+    public static void useAdapter(Object adapter) {
+        capturedAdapter = adapter;
     }
 
     /** Called at the end of the library adapter's list assignment. */
-    public static void groupFromAdapter(Object adapter) {
+    public static void groupLibrary() {
+        Object adapter = capturedAdapter;
+        if (adapter == null) return;
         List<Object> docs = docsFrom(adapter);
         if (docs == null) return;
         ensureContext(adapter);
@@ -66,7 +67,7 @@ public final class ReadEraSeriesDividers {
         android.util.Log.d(TAG, "resolved series for " + grouped + "/" + docs.size() + " books");
     }
 
-    /** Called at the end of the item bind method; reserves header space above a series. */
+    /** Called at the start of the item bind method; reserves header space above a series. */
     public static void bind(Object holder, int position) {
         try {
             View item = itemView(holder);
@@ -104,7 +105,7 @@ public final class ReadEraSeriesDividers {
     }
 
     /** Called from RecyclerView.onDraw; paints series headers in the reserved margin. */
-    public static void draw(Canvas canvas, RecyclerView parent) {
+    public static void draw(RecyclerView parent, Canvas canvas) {
         try {
             if (canvas == null || parent == null) return;
             Object adapter = adapterOf(parent);
