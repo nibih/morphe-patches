@@ -1,3 +1,9 @@
+## [1.14.5](https://github.com/nibih/morphe-patches/compare/v1.14.4...v1.14.5) (2026-12-23)
+
+### 🐛 Bug Fixes
+
+* inject ReadEra bind and draw hooks at method entry to satisfy the verifier ([07f054b](https://github.com/nibih/morphe-patches/commit/07f054bcdd458438cbe5cbf61870a8cb87dcab1d))
+
 ## [1.14.4](https://github.com/nibih/morphe-patches/compare/v1.14.3...v1.14.4) (2026-12-23)
 
 ### 🐛 Bug Fixes
