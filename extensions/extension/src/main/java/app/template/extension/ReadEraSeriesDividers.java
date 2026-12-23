@@ -18,7 +18,6 @@ import org.xmlpull.v1.XmlPullParser;
 import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -44,32 +43,52 @@ public final class ReadEraSeriesDividers {
     /** Called with the library adapter after its data lists were assigned. */
     public static void groupFromAdapter(Object adapter) {
         List<Object> docs = docsFrom(adapter);
-        if (docs != null) group(docs);
+        if (docs == null) return;
+        int grouped = group(docs);
+        // The adapter already notified before our hook ran, so redraw the sorted order.
+        if (adapter instanceof RecyclerView.Adapter) {
+            try {
+                ((RecyclerView.Adapter<?>) adapter).notifyDataSetChanged();
+            } catch (Throwable ignored) {
+            }
+        }
+        android.util.Log.d("ReadEraSeriesDividers", "resolved series for " + grouped + "/" + docs.size() + " books");
     }
 
-    /** Groups books by stored EPUB series metadata, falling back to title markers. */
+    /** Groups books by stored EPUB series metadata, falling back to title markers. Returns matching count. */
     @SuppressWarnings("unchecked")
-    public static void group(List<?> books) {
-        if (books == null || books.size() < 2) return;
+    public static int group(List<?> books) {
+        if (books == null || books.size() < 2) return 0;
         try {
             final List<Object> list = (List<Object>) books;
-            final Map<Object, String> keys = new HashMap<>();
-            for (Object book : list) keys.put(book, groupKey(book, true));
-            Collections.sort(list, new Comparator<Object>() {
-                @Override public int compare(Object a, Object b) {
-                    String ka = keys.get(a);
-                    String kb = keys.get(b);
-                    if (ka == null) ka = "";
-                    if (kb == null) kb = "";
+            int size = list.size();
+            final String[] keys = new String[size];
+            final Object[] items = new Object[size];
+            int series = 0;
+            for (int i = 0; i < size; i++) {
+                items[i] = list.get(i);
+                keys[i] = groupKey(items[i], true);
+                if (!keys[i].isEmpty()) series++;
+            }
+            Integer[] order = new Integer[size];
+            for (int i = 0; i < size; i++) order[i] = i;
+            java.util.Arrays.sort(order, new Comparator<Integer>() {
+                @Override public int compare(Integer a, Integer b) {
+                    String ka = keys[a];
+                    String kb = keys[b];
                     if (!ka.equals(kb)) {
                         if (ka.isEmpty()) return 1;
                         if (kb.isEmpty()) return -1;
                         return ka.compareToIgnoreCase(kb);
                     }
-                    return 0;
+                    return a.compareTo(b);
                 }
             });
+            list.clear();
+            for (int i : order) list.add(items[i]);
+            return series;
         } catch (Throwable ignored) {
+            return 0;
         }
     }
 
