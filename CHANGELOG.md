@@ -1,3 +1,9 @@
+## [1.14.2](https://github.com/nibih/morphe-patches/compare/v1.14.1...v1.14.2) (2026-12-23)
+
+### 🐛 Bug Fixes
+
+* redraw ReadEra library after series grouping and log resolution ([38dacce](https://github.com/nibih/morphe-patches/commit/38daccece4e4a6c8e40e291bf55df7f94f9bed2b))
+
 ## [1.14.1](https://github.com/nibih/morphe-patches/compare/v1.14.0...v1.14.1) (2026-12-23)
 
 ### 🐛 Bug Fixes
