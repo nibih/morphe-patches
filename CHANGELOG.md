@@ -1,3 +1,9 @@
+## [1.14.4](https://github.com/nibih/morphe-patches/compare/v1.14.3...v1.14.4) (2026-12-23)
+
+### 🐛 Bug Fixes
+
+* draw ReadEra series headers without referencing renamed RecyclerView inner classes ([cc18947](https://github.com/nibih/morphe-patches/commit/cc1894764916a3f0b8806fac2f79bf7e569acc02))
+
 ## [1.14.3](https://github.com/nibih/morphe-patches/compare/v1.14.2...v1.14.3) (2026-12-23)
 
 ### 🐛 Bug Fixes
