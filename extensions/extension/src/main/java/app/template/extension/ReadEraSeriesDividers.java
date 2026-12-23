@@ -1,15 +1,16 @@
 package app.template.extension;
 
-import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Rect;
-import android.text.TextPaint;
 import android.content.Context;
 import android.net.Uri;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.text.TextPaint;
 import android.util.TypedValue;
 import android.view.View;
 
+import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.xmlpull.v1.XmlPullParser;
@@ -32,39 +33,42 @@ import java.util.zip.ZipInputStream;
 @SuppressWarnings("unused")
 public final class ReadEraSeriesDividers {
     private static final String TAG = "readera_series_dividers";
-    private static final Pattern SERIES = Pattern.compile(
+    private static final Pattern TITLE_SERIES = Pattern.compile(
             "^(.+?)\\s*(?:#\\s*\\d+|\\(\\s*(?:book|volume|vol\\.?|#)?\\s*\\d+[^)]*\\)|[,;]?\\s*(?:book|volume|vol\\.?)\\s*\\d+).*$",
             Pattern.CASE_INSENSITIVE);
-
     private static final Map<String, String> SERIES_CACHE = new HashMap<>();
     private static volatile Context appContext;
 
     private ReadEraSeriesDividers() {}
 
-    /** Groups books by stored EPUB series metadata, falling back to title series markers. */
+    /** Called with the library adapter after its data lists were assigned. */
+    public static void groupFromAdapter(Object adapter) {
+        List<Object> docs = docsFrom(adapter);
+        if (docs != null) group(docs);
+    }
+
+    /** Groups books by stored EPUB series metadata, falling back to title markers. */
+    @SuppressWarnings("unchecked")
     public static void group(List<?> books) {
         if (books == null || books.size() < 2) return;
         try {
-            final List<Object> copy = new ArrayList<>(books);
-            final List<Integer> original = new ArrayList<>();
-            for (int i = 0; i < books.size(); i++) original.add(i);
-            Collections.sort(original, new Comparator<Integer>() {
-                @Override public int compare(Integer a, Integer b) {
-                    String ka = seriesKey(bookSeries(copy.get(a), title(copy.get(a))));
-                    String kb = seriesKey(bookSeries(copy.get(b), title(copy.get(b))));
+            final List<Object> list = (List<Object>) books;
+            final Map<Object, String> keys = new HashMap<>();
+            for (Object book : list) keys.put(book, groupKey(book, true));
+            Collections.sort(list, new Comparator<Object>() {
+                @Override public int compare(Object a, Object b) {
+                    String ka = keys.get(a);
+                    String kb = keys.get(b);
+                    if (ka == null) ka = "";
+                    if (kb == null) kb = "";
                     if (!ka.equals(kb)) {
                         if (ka.isEmpty()) return 1;
                         if (kb.isEmpty()) return -1;
                         return ka.compareToIgnoreCase(kb);
                     }
-                    return a.compareTo(b);
+                    return 0;
                 }
             });
-            List<Object> sorted = new ArrayList<>(books.size());
-            for (Integer i : original) sorted.add(copy.get(i));
-            List<Object> mutable = (List<Object>) books;
-            mutable.clear();
-            mutable.addAll(sorted);
         } catch (Throwable ignored) {
         }
     }
@@ -77,34 +81,69 @@ public final class ReadEraSeriesDividers {
         recycler.addItemDecoration(new DividerDecoration(recycler));
     }
 
-    /** Stored series metadata -> title marker fallback. */
-    private static String bookSeries(Object book, String title) {
-        String metadata = epubSeries(book);
-        return metadata != null && !metadata.isEmpty() ? metadata : title;
+    // ------------------------------------------------------------------
+    // Series resolution
+    // ------------------------------------------------------------------
+
+    private static String groupKey(Object book, boolean allowParse) {
+        return mergeKey(epubSeries(book, allowParse), title(book));
     }
 
-    private static String epubSeries(Object book) {
-        Context ctx = appContext;
-        if (ctx == null || book == null) return "";
+    /** Metadata series is used verbatim; title markers are only a fallback. */
+    static String mergeKey(String metadata, String title) {
+        if (metadata != null && !metadata.trim().isEmpty()) return metadata.trim();
+        return titleSeries(title);
+    }
+
+    private static String titleSeries(String title) {
+        if (title == null || title.isEmpty()) return "";
+        Matcher m = TITLE_SERIES.matcher(title);
+        if (!m.matches()) return "";
+        String key = m.group(1).trim();
+        return key.length() >= 2 ? key : "";
+    }
+
+    private static String title(Object book) {
+        if (book == null) return "";
         try {
-            Object raw = book.getClass().getMethod("z").invoke(book);
-            if (!(raw instanceof Uri)) return "";
-            Uri uri = (Uri) raw;
-            String cacheKey = uri.toString();
-            synchronized (SERIES_CACHE) {
-                String cached = SERIES_CACHE.get(cacheKey);
-                if (cached != null) return cached;
-            }
-            InputStream in = ctx.getContentResolver().openInputStream(uri);
-            String found = in == null ? "" : readEpubSeries(in);
-            synchronized (SERIES_CACHE) {
-                if (SERIES_CACHE.size() > 500) SERIES_CACHE.clear();
-                SERIES_CACHE.put(cacheKey, found);
-            }
-            return found;
+            Object t = book.getClass().getMethod("w").invoke(book);
+            return t instanceof String ? ((String) t).trim() : "";
         } catch (Throwable ignored) {
             return "";
         }
+    }
+
+    private static Uri uri(Object book) {
+        if (book == null) return null;
+        try {
+            Object u = book.getClass().getMethod("z").invoke(book);
+            return u instanceof Uri ? (Uri) u : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static String epubSeries(Object book, boolean allowParse) {
+        Context ctx = appContext;
+        Uri uri = uri(book);
+        if (uri == null) return "";
+        String cacheKey = uri.toString();
+        synchronized (SERIES_CACHE) {
+            String cached = SERIES_CACHE.get(cacheKey);
+            if (cached != null) return cached;
+        }
+        if (!allowParse || ctx == null) return "";
+        String found = "";
+        try {
+            InputStream in = ctx.getContentResolver().openInputStream(uri);
+            if (in != null) found = readEpubSeries(in);
+        } catch (Throwable ignored) {
+        }
+        synchronized (SERIES_CACHE) {
+            if (SERIES_CACHE.size() > 1000) SERIES_CACHE.clear();
+            SERIES_CACHE.put(cacheKey, found);
+        }
+        return found;
     }
 
     private static String readEpubSeries(InputStream stream) {
@@ -116,7 +155,7 @@ public final class ReadEraSeriesDividers {
             byte[] buf = new byte[4096];
             while ((entry = zip.getNextEntry()) != null && scanned < 3) {
                 String name = entry.getName() == null ? "" : entry.getName().toLowerCase(Locale.US);
-                if (!entry.isDirectory() && (name.endsWith(".opf") || name.endsWith(".xml") && scanned == 0 && name.contains("metadata"))) {
+                if (!entry.isDirectory() && name.endsWith(".opf")) {
                     scanned++;
                     StringBuilder xml = new StringBuilder();
                     int n;
@@ -158,10 +197,11 @@ public final class ReadEraSeriesDividers {
                         if (id != null && !id.isEmpty()) collections.put("#" + id, text.trim());
                         if (calibre.isEmpty()) calibre = text.trim();
                     }
-                } else if ("collection-type".equalsIgnoreCase(property) && "series".equalsIgnoreCase(
-                        content == null ? "" : content.trim()) && refines != null) {
-                    String nameForId = collections.get(refines);
-                    if (nameForId != null) calibre = nameForId;
+                } else if ("collection-type".equalsIgnoreCase(property)
+                        && "series".equalsIgnoreCase(content == null ? "" : content.trim())
+                        && refines != null) {
+                    String named = collections.get(refines);
+                    if (named != null) calibre = named;
                 }
             }
             return calibre;
@@ -180,23 +220,53 @@ public final class ReadEraSeriesDividers {
         return null;
     }
 
-    private static String title(Object book) {
-        if (book == null) return "";
+    // ------------------------------------------------------------------
+    // Adapter reflection
+    // ------------------------------------------------------------------
+
+    private static Object field(Object owner, String name) {
+        if (owner == null) return null;
         try {
-            Object t = book.getClass().getMethod("w").invoke(book);
-            return t instanceof String ? ((String) t).trim() : "";
+            Field f = owner.getClass().getDeclaredField(name);
+            f.setAccessible(true);
+            return f.get(owner);
         } catch (Throwable ignored) {
-            return "";
+            return null;
         }
     }
 
-    private static String seriesKey(String title) {
-        if (title == null || title.isEmpty()) return "";
-        Matcher m = SERIES.matcher(title);
-        if (!m.matches()) return "";
-        String key = m.group(1).trim();
-        return key.length() >= 2 ? key : "";
+    @SuppressWarnings("unchecked")
+    private static List<Object> docsFrom(Object adapter) {
+        if (adapter == null) return null;
+        Object named = field(adapter, "e");
+        if (named instanceof List) return (List<Object>) named;
+        for (Field f : adapter.getClass().getDeclaredFields()) {
+            if (!List.class.isAssignableFrom(f.getType())) continue;
+            try {
+                f.setAccessible(true);
+                Object value = f.get(adapter);
+                if (value instanceof List) {
+                    List<?> list = (List<?>) value;
+                    if (list.isEmpty() || (list.get(0) != null
+                            && list.get(0).getClass().getName().startsWith("ha.d0"))) {
+                        return (List<Object>) value;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
     }
+
+    private static int firstDocPosition(RecyclerView.Adapter<?> adapter) {
+        Object h = field(adapter, "h");
+        if (h instanceof Integer) return Math.max(0, ((Integer) h) + 1);
+        return 0;
+    }
+
+    // ------------------------------------------------------------------
+    // Decoration
+    // ------------------------------------------------------------------
 
     private static final class DividerDecoration extends RecyclerView.ItemDecoration {
         private final RecyclerView recycler;
@@ -207,7 +277,7 @@ public final class ReadEraSeriesDividers {
             this.recycler = recycler;
             textPaint.setColor(0xFF8A8A8A);
             textPaint.setTextSize(dp(13f));
-            textPaint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+            textPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
             fillPaint.setColor(0xFFD8D8D8);
         }
 
@@ -216,61 +286,52 @@ public final class ReadEraSeriesDividers {
                     recycler.getResources().getDisplayMetrics());
         }
 
-        private List<?> docs() {
-            RecyclerView.Adapter<?> adapter = recycler.getAdapter();
-            if (adapter == null) return null;
-            try {
-                Field f = adapter.getClass().getDeclaredField("e");
-                f.setAccessible(true);
-                Object v = f.get(adapter);
-                return v instanceof List ? (List<?>) v : null;
-            } catch (Throwable ignored) {
-                return null;
+        private int spanCount() {
+            RecyclerView.LayoutManager lm = recycler.getLayoutManager();
+            if (lm instanceof GridLayoutManager) {
+                return Math.max(1, ((GridLayoutManager) lm).getSpanCount());
             }
+            return 1;
         }
 
-        private int firstDocPosition() {
-            RecyclerView.Adapter<?> adapter = recycler.getAdapter();
-            if (adapter == null) return 0;
-            try {
-                Field f = adapter.getClass().getDeclaredField("h");
-                f.setAccessible(true);
-                return f.getInt(adapter) + 1;
-            } catch (Throwable ignored) {
-                return 0;
-            }
-        }
-
-        private String headerFor(int position) {
-            List<?> docs = docs();
-            int idx = position - firstDocPosition();
-            if (docs == null || idx < 0 || idx >= docs.size()) return "";
-            String key = seriesKey(bookSeries(docs.get(idx), title(docs.get(idx))));
-            if (key.isEmpty()) return "";
-            if (idx == 0) return key;
-            String prev = seriesKey(bookSeries(docs.get(idx - 1), title(docs.get(idx - 1))));
-            return key.equals(prev) ? "" : key;
+        private int groupStart(List<?> docs, int index) {
+            String key = groupKey(docs.get(index), false);
+            if (key.isEmpty()) return index;
+            int start = index;
+            while (start > 0 && key.equals(groupKey(docs.get(start - 1), false))) start--;
+            return start;
         }
 
         @Override
         public void getItemOffsets(Rect outRect, View view, RecyclerView parent, RecyclerView.State state) {
-            int pos = parent.getChildAdapterPosition(view);
-            outRect.top = pos >= 0 && !headerFor(pos).isEmpty() ? Math.round(dp(40f)) : 0;
+            outRect.top = 0;
+            List<Object> docs = docsFrom(parent.getAdapter());
+            int index = parent.getChildAdapterPosition(view) - firstDocPosition(parent.getAdapter());
+            if (docs == null || index < 0 || index >= docs.size()) return;
+            String key = groupKey(docs.get(index), false);
+            if (key.isEmpty()) return;
+            int start = groupStart(docs, index);
+            int span = spanCount();
+            // Offset every cell of the row where a series starts so the row stays aligned.
+            if ((index / span) == (start / span)) outRect.top = Math.round(dp(40f));
         }
 
         @Override
         public void onDraw(Canvas canvas, RecyclerView parent, RecyclerView.State state) {
+            List<Object> docs = docsFrom(parent.getAdapter());
+            if (docs == null) return;
+            int first = firstDocPosition(parent.getAdapter());
             for (int i = 0; i < parent.getChildCount(); i++) {
                 View child = parent.getChildAt(i);
-                int pos = parent.getChildAdapterPosition(child);
-                if (pos < 0) continue;
-                String header = headerFor(pos);
-                if (header.isEmpty()) continue;
+                int index = parent.getChildAdapterPosition(child) - first;
+                if (index < 0 || index >= docs.size()) continue;
+                if (groupStart(docs, index) != index) continue;
+                String key = groupKey(docs.get(index), false);
+                if (key.isEmpty()) continue;
                 float left = parent.getPaddingLeft() + dp(16f);
                 float right = parent.getWidth() - parent.getPaddingRight() - dp(16f);
-                float top = child.getTop() - dp(40f);
-                float baseline = top + dp(26f);
-                canvas.drawText(header.toUpperCase(Locale.getDefault()), left, baseline, textPaint);
+                float baseline = child.getTop() - dp(40f) + dp(26f);
+                canvas.drawText(key.toUpperCase(Locale.getDefault()), left, baseline, textPaint);
                 canvas.drawRect(left, baseline + dp(7f), right, baseline + dp(8f), fillPaint);
             }
         }

@@ -33,10 +33,20 @@ val readEraLibrarySeriesDividersPatch = bytecodePatch(
     extendWith("extensions/extension.mpe")
 
     execute {
-        LibraryAdapterSetDataFingerprint.methodOrNull?.addInstruction(
-            0,
-            "invoke-static { p1 }, $SERIES_EXTENSION->group(Ljava/util/List;)V",
-        )
+        // Sort the adapter's own list after it has been populated; the adapter copies the
+        // incoming list, so mutating the argument would be lost.
+        val setData = LibraryAdapterSetDataFingerprint.methodOrNull
+        if (setData != null) {
+            val returns = setData.implementation?.instructions?.indices?.filter { idx ->
+                setData.implementation!!.instructions[idx].opcode.name == "RETURN_VOID"
+            }.orEmpty()
+            for (idx in returns.asReversed()) {
+                setData.addInstruction(
+                    idx,
+                    "invoke-static { p0 }, $SERIES_EXTENSION->groupFromAdapter(Ljava/lang/Object;)V",
+                )
+            }
+        }
         val setAdapter = LibraryRecyclerSetAdapterFingerprint.methodOrNull ?: return@execute
         val returns = setAdapter.implementation?.instructions?.indices?.filter { idx ->
             setAdapter.implementation!!.instructions[idx].opcode.name == "RETURN_VOID"
