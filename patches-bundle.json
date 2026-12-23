@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-23T02:45:16",
-  "description": "## [1.14.3](https://github.com/nibih/morphe-patches/compare/v1.14.2...v1.14.3) (2026-12-23)\n\n### 🐛 Bug Fixes\n\n* inject ReadEra library hooks directly instead of silently missing fingerprints ([a4473db](https://github.com/nibih/morphe-patches/commit/a4473db9a4f373c69d38ccdbc702beabf3cbee17))",
-  "download_url": "https://github.com/nibih/morphe-patches/releases/download/v1.14.3/patches-1.14.3.mpp",
+  "created_at": "2026-12-23T03:43:03",
+  "description": "## [1.14.4](https://github.com/nibih/morphe-patches/compare/v1.14.3...v1.14.4) (2026-12-23)\n\n### 🐛 Bug Fixes\n\n* draw ReadEra series headers without referencing renamed RecyclerView inner classes ([cc18947](https://github.com/nibih/morphe-patches/commit/cc1894764916a3f0b8806fac2f79bf7e569acc02))",
+  "download_url": "https://github.com/nibih/morphe-patches/releases/download/v1.14.4/patches-1.14.4.mpp",
   "signature_download_url": "",
-  "version": "1.14.3"
+  "version": "1.14.4"
 }
