@@ -1,16 +1,15 @@
 package app.template.extension;
 
 import android.content.Context;
-import android.net.Uri;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Rect;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.text.TextPaint;
 import android.util.TypedValue;
 import android.view.View;
+import android.view.ViewGroup;
 
-import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.xmlpull.v1.XmlPullParser;
@@ -28,10 +27,17 @@ import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-/** Series grouping and section dividers for ReadEra's library RecyclerView. */
+/**
+ * Series grouping, header spacing, and header drawing for ReadEra's library.
+ *
+ * ReadEra is R8-processed and many RecyclerView inner classes are renamed, so this class
+ * intentionally references only RecyclerView itself, Canvas, View and other framework types.
+ * Adapter, LayoutManager and ViewHolder are handled through reflection or Object parameters.
+ */
 @SuppressWarnings("unused")
 public final class ReadEraSeriesDividers {
     private static final String TAG = "readera_series_dividers";
+    private static final int TAG_MARGIN = 0x5F52445A;
     private static final Pattern TITLE_SERIES = Pattern.compile(
             "^(.+?)\\s*(?:#\\s*\\d+|\\(\\s*(?:book|volume|vol\\.?|#)?\\s*\\d+[^)]*\\)|[,;]?\\s*(?:book|volume|vol\\.?)\\s*\\d+).*$",
             Pattern.CASE_INSENSITIVE);
@@ -40,20 +46,100 @@ public final class ReadEraSeriesDividers {
 
     private ReadEraSeriesDividers() {}
 
-    /** Called with the library adapter after its data lists were assigned. */
+    // ------------------------------------------------------------------
+    // Patched entry points
+    // ------------------------------------------------------------------
+
+    /** Called at the end of RuriRecycler.setAdapter to remember the app context. */
+    public static void attach(RecyclerView recycler) {
+        if (recycler == null) return;
+        Context context = recycler.getContext();
+        if (context != null) appContext = context.getApplicationContext();
+    }
+
+    /** Called at the end of the library adapter's list assignment. */
     public static void groupFromAdapter(Object adapter) {
         List<Object> docs = docsFrom(adapter);
         if (docs == null) return;
+        ensureContext(adapter);
         int grouped = group(docs);
-        // The adapter already notified before our hook ran, so redraw the sorted order.
-        if (adapter instanceof RecyclerView.Adapter) {
-            try {
-                ((RecyclerView.Adapter<?>) adapter).notifyDataSetChanged();
-            } catch (Throwable ignored) {
-            }
-        }
-        android.util.Log.d("ReadEraSeriesDividers", "resolved series for " + grouped + "/" + docs.size() + " books");
+        android.util.Log.d(TAG, "resolved series for " + grouped + "/" + docs.size() + " books");
     }
+
+    /** Called at the end of the item bind method; reserves header space above a series. */
+    public static void bind(Object holder, int position) {
+        try {
+            View item = itemView(holder);
+            if (item == null) return;
+            Object parent = item.getParent();
+            if (!(parent instanceof RecyclerView)) return;
+            RecyclerView recycler = (RecyclerView) parent;
+            Object adapter = adapterOf(recycler);
+            List<Object> docs = docsFrom(adapter);
+            if (docs == null) return;
+            int index = position - firstDocPosition(adapter);
+            int headerPx = Math.round(dp(item.getContext(), 40f));
+
+            ViewGroup.LayoutParams params = item.getLayoutParams();
+            if (!(params instanceof ViewGroup.MarginLayoutParams)) return;
+            ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) params;
+            Object tag = item.getTag(TAG_MARGIN);
+            int base = tag instanceof Integer ? (Integer) tag : margins.topMargin;
+            if (!(tag instanceof Integer)) item.setTag(TAG_MARGIN, base);
+
+            boolean reserve = false;
+            if (index >= 0 && index < docs.size()) {
+                String key = groupKey(docs.get(index), false);
+                if (!key.isEmpty()) {
+                    int span = spanCount(recycler);
+                    int start = groupStart(docs, index);
+                    reserve = (index / span) == (start / span);
+                }
+            }
+            int wanted = reserve ? base + headerPx : base;
+            // Mutate in place: setLayoutParams would request a layout during bind.
+            margins.topMargin = wanted;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Called from RecyclerView.onDraw; paints series headers in the reserved margin. */
+    public static void draw(Canvas canvas, RecyclerView parent) {
+        try {
+            if (canvas == null || parent == null) return;
+            Object adapter = adapterOf(parent);
+            List<Object> docs = docsFrom(adapter);
+            if (docs == null) return;
+            int first = firstDocPosition(adapter);
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                View child = parent.getChildAt(i);
+                int index = parent.getChildAdapterPosition(child) - first;
+                if (index < 0 || index >= docs.size()) continue;
+                if (groupStart(docs, index) != index) continue;
+                String key = groupKey(docs.get(index), false);
+                if (key.isEmpty()) continue;
+
+                Context ctx = parent.getContext();
+                TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+                text.setColor(0xFF8A8A8A);
+                text.setTextSize(dp(ctx, 13f));
+                text.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+                Paint line = new Paint();
+                line.setColor(0xFFD8D8D8);
+
+                float left = parent.getPaddingLeft() + dp(ctx, 16f);
+                float right = parent.getWidth() - parent.getPaddingRight() - dp(ctx, 16f);
+                float baseline = child.getTop() - dp(ctx, 14f);
+                canvas.drawText(key.toUpperCase(Locale.getDefault()), left, baseline, text);
+                canvas.drawRect(left, baseline + dp(ctx, 5f), right, baseline + dp(ctx, 6f), line);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Series resolution
+    // ------------------------------------------------------------------
 
     /** Groups books by stored EPUB series metadata, falling back to title markers. Returns matching count. */
     @SuppressWarnings("unchecked")
@@ -91,18 +177,6 @@ public final class ReadEraSeriesDividers {
             return 0;
         }
     }
-
-    public static void attach(RecyclerView recycler) {
-        if (recycler == null) return;
-        if (appContext == null) appContext = recycler.getContext().getApplicationContext();
-        if (recycler.getTag(TAG.hashCode()) != null) return;
-        recycler.setTag(TAG.hashCode(), Boolean.TRUE);
-        recycler.addItemDecoration(new DividerDecoration(recycler));
-    }
-
-    // ------------------------------------------------------------------
-    // Series resolution
-    // ------------------------------------------------------------------
 
     private static String groupKey(Object book, boolean allowParse) {
         return mergeKey(epubSeries(book, allowParse), title(book));
@@ -170,12 +244,10 @@ public final class ReadEraSeriesDividers {
         try {
             zip = new ZipInputStream(stream);
             ZipEntry entry;
-            int scanned = 0;
             byte[] buf = new byte[4096];
-            while ((entry = zip.getNextEntry()) != null && scanned < 3) {
+            while ((entry = zip.getNextEntry()) != null) {
                 String name = entry.getName() == null ? "" : entry.getName().toLowerCase(Locale.US);
                 if (!entry.isDirectory() && name.endsWith(".opf")) {
-                    scanned++;
                     StringBuilder xml = new StringBuilder();
                     int n;
                     while (xml.length() < 524288 && (n = zip.read(buf)) > 0) {
@@ -240,8 +312,63 @@ public final class ReadEraSeriesDividers {
     }
 
     // ------------------------------------------------------------------
-    // Adapter reflection
+    // Reflection helpers (no RecyclerView inner classes)
     // ------------------------------------------------------------------
+
+    private static Object adapterOf(RecyclerView parent) {
+        try {
+            return parent.getClass().getMethod("getAdapter").invoke(parent);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static Object layoutManagerOf(RecyclerView parent) {
+        try {
+            return parent.getClass().getMethod("getLayoutManager").invoke(parent);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static int spanCount(RecyclerView parent) {
+        try {
+            Object lm = layoutManagerOf(parent);
+            if (lm == null) return 1;
+            Object span = lm.getClass().getMethod("getSpanCount").invoke(lm);
+            return span instanceof Integer ? Math.max(1, (Integer) span) : 1;
+        } catch (Throwable ignored) {
+            return 1;
+        }
+    }
+
+    private static View itemView(Object holder) {
+        if (holder == null) return null;
+        try {
+            Field f = holder.getClass().getField("itemView");
+            Object v = f.get(holder);
+            return v instanceof View ? (View) v : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static void ensureContext(Object adapter) {
+        if (appContext != null || adapter == null) return;
+        for (Field f : adapter.getClass().getDeclaredFields()) {
+            try {
+                f.setAccessible(true);
+                Object value = f.get(adapter);
+                if (value == null) continue;
+                Object context = value.getClass().getMethod("getContext").invoke(value);
+                if (context instanceof Context) {
+                    appContext = ((Context) context).getApplicationContext();
+                    return;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
 
     private static Object field(Object owner, String name) {
         if (owner == null) return null;
@@ -277,82 +404,22 @@ public final class ReadEraSeriesDividers {
         return null;
     }
 
-    private static int firstDocPosition(RecyclerView.Adapter<?> adapter) {
+    private static int firstDocPosition(Object adapter) {
         Object h = field(adapter, "h");
         if (h instanceof Integer) return Math.max(0, ((Integer) h) + 1);
         return 0;
     }
 
-    // ------------------------------------------------------------------
-    // Decoration
-    // ------------------------------------------------------------------
+    private static int groupStart(List<?> docs, int index) {
+        String key = groupKey(docs.get(index), false);
+        if (key.isEmpty()) return index;
+        int start = index;
+        while (start > 0 && key.equals(groupKey(docs.get(start - 1), false))) start--;
+        return start;
+    }
 
-    private static final class DividerDecoration extends RecyclerView.ItemDecoration {
-        private final RecyclerView recycler;
-        private final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint fillPaint = new Paint();
-
-        DividerDecoration(RecyclerView recycler) {
-            this.recycler = recycler;
-            textPaint.setColor(0xFF8A8A8A);
-            textPaint.setTextSize(dp(13f));
-            textPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-            fillPaint.setColor(0xFFD8D8D8);
-        }
-
-        private float dp(float v) {
-            return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v,
-                    recycler.getResources().getDisplayMetrics());
-        }
-
-        private int spanCount() {
-            RecyclerView.LayoutManager lm = recycler.getLayoutManager();
-            if (lm instanceof GridLayoutManager) {
-                return Math.max(1, ((GridLayoutManager) lm).getSpanCount());
-            }
-            return 1;
-        }
-
-        private int groupStart(List<?> docs, int index) {
-            String key = groupKey(docs.get(index), false);
-            if (key.isEmpty()) return index;
-            int start = index;
-            while (start > 0 && key.equals(groupKey(docs.get(start - 1), false))) start--;
-            return start;
-        }
-
-        @Override
-        public void getItemOffsets(Rect outRect, View view, RecyclerView parent, RecyclerView.State state) {
-            outRect.top = 0;
-            List<Object> docs = docsFrom(parent.getAdapter());
-            int index = parent.getChildAdapterPosition(view) - firstDocPosition(parent.getAdapter());
-            if (docs == null || index < 0 || index >= docs.size()) return;
-            String key = groupKey(docs.get(index), false);
-            if (key.isEmpty()) return;
-            int start = groupStart(docs, index);
-            int span = spanCount();
-            // Offset every cell of the row where a series starts so the row stays aligned.
-            if ((index / span) == (start / span)) outRect.top = Math.round(dp(40f));
-        }
-
-        @Override
-        public void onDraw(Canvas canvas, RecyclerView parent, RecyclerView.State state) {
-            List<Object> docs = docsFrom(parent.getAdapter());
-            if (docs == null) return;
-            int first = firstDocPosition(parent.getAdapter());
-            for (int i = 0; i < parent.getChildCount(); i++) {
-                View child = parent.getChildAt(i);
-                int index = parent.getChildAdapterPosition(child) - first;
-                if (index < 0 || index >= docs.size()) continue;
-                if (groupStart(docs, index) != index) continue;
-                String key = groupKey(docs.get(index), false);
-                if (key.isEmpty()) continue;
-                float left = parent.getPaddingLeft() + dp(16f);
-                float right = parent.getWidth() - parent.getPaddingRight() - dp(16f);
-                float baseline = child.getTop() - dp(40f) + dp(26f);
-                canvas.drawText(key.toUpperCase(Locale.getDefault()), left, baseline, textPaint);
-                canvas.drawRect(left, baseline + dp(7f), right, baseline + dp(8f), fillPaint);
-            }
-        }
+    private static float dp(Context ctx, float value) {
+        return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value,
+                ctx.getResources().getDisplayMetrics());
     }
 }
